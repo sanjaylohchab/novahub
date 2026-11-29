@@ -25,11 +25,12 @@ function addReads(count) {
     if (el) el.innerText = String(sessionReads);
 }
 
-async function hashNovaPassword(rawPass, userId) {
+// Standard direct SHA-256 hash matching NovaMessenger's login screen
+async function hashDirectSha256(rawPass) {
     const clean = String(rawPass || "").trim();
     if (!clean) return "";
     if (/^[a-f0-9]{64}$/i.test(clean)) return clean.toLowerCase();
-    const enc = new TextEncoder().encode(`novahub_pw_v2:${String(userId).trim()}:${clean}`);
+    const enc = new TextEncoder().encode(clean);
     const buf = await crypto.subtle.digest("SHA-256", enc);
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
@@ -65,7 +66,6 @@ function evaluateGuardVisibility() {
     if (!blk) return;
 
     const myId = String(state.myAccountCode || "").trim();
-    // Never block login screen (when myAccountCode is empty) and never block Admin IDs
     if (!myId || isCurrentUserAdmin()) {
         blk.style.display = 'none';
         return;
@@ -82,7 +82,40 @@ function evaluateGuardVisibility() {
 }
 
 // ============================================================================
-// PART A: CLIENT-SIDE ENFORCER (BROADCAST BANNER, MAINTENANCE & BAN CHECK)
+// PART A: LOGIN HASH AUTO-HEALER (REPAIRS HASH BEFORE LOGIN CHECK)
+// ============================================================================
+function initLoginHashAutoHealer() {
+    const loginBtn = $('btn-login-submit') || $('btn-login') || document.querySelector('#auth-screen button');
+    if (!loginBtn || loginBtn.dataset.healerBound) return;
+    loginBtn.dataset.healerBound = '1';
+
+    loginBtn.addEventListener('click', async () => {
+        try {
+            const idInp = $('login-code-input') || $('login-id') || document.querySelector('#auth-screen input[type="text"]');
+            const pwInp = $('login-pass-input') || $('login-pin') || document.querySelector('#auth-screen input[type="password"]');
+            const uid = (idInp?.value || "").trim();
+            const rawPw = (pwInp?.value || "").trim();
+            if (!uid || !rawPw) return;
+
+            const snap = await getDoc(doc(db, "novahub_accounts", uid));
+            if (!snap.exists()) return;
+            const data = snap.data() || {};
+            const directHash = await hashDirectSha256(rawPw);
+
+            // If Admin set plainPassword matching user's input, ensure all hash fields match direct SHA-256
+            if (data.plainPassword && String(data.plainPassword).trim() === rawPw && data.passwordHash !== directHash) {
+                await updateDoc(doc(db, "novahub_accounts", uid), {
+                    passwordHash: directHash,
+                    password: directHash
+                }).catch(() => {});
+            }
+        } catch (e) {}
+    }, true); // Capture phase runs right before chat-core's login handler
+}
+setTimeout(initLoginHashAutoHealer, 600);
+
+// ============================================================================
+// PART B: CLIENT-SIDE ENFORCER (BROADCAST BANNER, MAINTENANCE & BAN CHECK)
 // ============================================================================
 function initSystemGuardForUsers() {
     if (unsubSystemConfig) return;
@@ -196,7 +229,7 @@ function initSystemGuardForUsers() {
 initSystemGuardForUsers();
 
 // ============================================================================
-// PART B: CLEAN & STRUCTURED ADMIN DASHBOARD UI
+// PART C: CLEAN & STRUCTURED ADMIN DASHBOARD UI
 // ============================================================================
 function injectAdminStyles() {
     if (document.getElementById('nova-clean-admin-css')) return;
@@ -456,7 +489,7 @@ function renderUserCards() {
         const uName = escapeHtml(u.name || u.displayName || "Unnamed User");
         const isOnline = onlineUserSet.has(uid);
         const isBanned = u.isBanned === true;
-        const rawPass = u.plainPassword || u.password || u.pass || "(Hashed — click Edit Pass to reset)";
+        const rawPass = u.plainPassword || "(Hashed — click Edit Pass to reset)";
         const passDisplay = escapeHtml(String(rawPass));
         const createdStr = formatMetaDate(u.createdAt || u.registeredAt || u.joinedAt);
         const lastLoginStr = formatMetaDate(u.lastLoginAt || u.lastSeen || u.updatedAt);
@@ -561,9 +594,10 @@ function renderUserCards() {
                 if (!newPass || !newPass.trim()) return;
                 const cleanPass = newPass.trim();
                 try {
-                    const hashed = await hashNovaPassword(cleanPass, uid);
+                    const directHash = await hashDirectSha256(cleanPass);
                     await updateDoc(doc(db, "novahub_accounts", uid), {
-                        passwordHash: hashed,
+                        passwordHash: directHash,
+                        password: directHash,
                         plainPassword: cleanPass
                     });
                     showQuickToast(`✅ Password updated for ${uid}!`);
