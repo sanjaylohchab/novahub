@@ -1232,9 +1232,10 @@ function initGodModeEnhancer() {
         .god-pro-btn.red { background: #ef4444; color: #ffffff; }
         .god-pro-btn.dark { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
         .god-del-user-btn {
-            margin-left: auto; padding: 4px 9px; border-radius: 7px;
-            border: 1px solid rgba(239,68,68,0.5); background: rgba(239,68,68,0.2);
-            color: #fca5a5; font-size: 11px; font-weight: 800; cursor: pointer;
+            margin-top: 6px; padding: 5px 10px; border-radius: 7px;
+            border: 1px solid rgba(239,68,68,0.65); background: rgba(239,68,68,0.22);
+            color: #fca5a5; font-size: 11.5px; font-weight: 800; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 4px;
         }
     `;
     document.head.appendChild(st);
@@ -1273,39 +1274,44 @@ function initGodModeEnhancer() {
         const godOverlay = $('god-overlay') || $('admin-overlay') || document.querySelector('[id*="god"]');
         if (!godOverlay || godOverlay.style.display === 'none') return;
 
-        // 1. Add "Delete ID" button next to every registered user row
-        godOverlay.querySelectorAll('div, li, p').forEach(row => {
-            if (row.dataset.godUserEnhanced) return;
-            const txt = (row.textContent || '').trim();
-            const idMatch = txt.match(/\|\s*ID:\s*([a-zA-Z0-9_@.-]+)\s*\|/);
-            if (idMatch && idMatch[1] && row.children.length <= 3) {
-                const uid = idMatch[1];
-                row.dataset.godUserEnhanced = '1';
-                row.style.display = 'flex';
-                row.style.alignItems = 'center';
-                row.style.gap = '8px';
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'god-del-user-btn';
-                delBtn.innerText = '🗑️ Delete ID';
-                delBtn.onclick = async (e) => {
-                    e.stopPropagation();
-                    if (!confirm(`Permanently delete User ID "${uid}" from database?`)) return;
-                    delBtn.innerText = 'Deleting...';
-                    try {
-                        await deleteDoc(doc(db, "novahub_accounts", uid));
-                        row.remove();
-                        showQuickToast(`🗑️ User ID ${uid} deleted!`);
-                    } catch (err) {
-                        delBtn.innerText = '🗑️ Delete ID';
-                        showQuickToast('⚠️ Failed to delete ID');
-                    }
-                };
-                row.appendChild(delBtn);
-            }
+        // 1. Add "Delete ID" button inside every registered user box
+        const userListBox = $('god-users-list') || godOverlay;
+        const candidates = userListBox.querySelectorAll('div, li');
+        candidates.forEach(box => {
+            if (box.dataset.godUserEnhanced) return;
+            const txt = (box.textContent || '').trim();
+            if (!txt.includes('SHA-256 Protected')) return;
+            const idMatch = txt.match(/ID:\s*([a-zA-Z0-9_@.-]+)/);
+            if (!idMatch || !idMatch[1]) return;
+            // Ensure this is the individual user card, not the outer container holding multiple IDs
+            const allIdsInBox = txt.match(/ID:\s*[a-zA-Z0-9_@.-]+/g) || [];
+            if (allIdsInBox.length !== 1) return;
+
+            const uid = idMatch[1];
+            box.dataset.godUserEnhanced = '1';
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'god-del-user-btn';
+            delBtn.innerText = `🗑️ Delete ID (${uid})`;
+            delBtn.onclick = async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!confirm(`Permanently delete account ID "${uid}"?`)) return;
+                delBtn.innerText = 'Deleting...';
+                try {
+                    await deleteDoc(doc(db, "novahub_accounts", uid));
+                    box.remove();
+                    showQuickToast(`🗑️ Account ID ${uid} deleted!`);
+                } catch (err) {
+                    delBtn.innerText = `🗑️ Delete ID (${uid})`;
+                    showQuickToast('⚠️ Failed to delete ID');
+                }
+            };
+            box.appendChild(delBtn);
         });
 
-        // 2. Fix Purge Deleted & Wipe Chat buttons + Add Wipe ALL Chats button
+        // 2. Fix Purge Deleted & Wipe Chat buttons
         const oldPurge = $('god-purge-btn');
         const oldWipe = $('god-wipe-btn');
 
@@ -1352,7 +1358,7 @@ function initGodModeEnhancer() {
             });
         }
 
-        // 3. Global "Wipe ALL Chats" bar under "All Private 1-on-1 Chats"
+        // 3. Global "Wipe ALL Chats" bar
         if (!document.getElementById('nova-god-global-bar')) {
             const roomBtns = Array.from(godOverlay.querySelectorAll('button')).filter(b =>
                 /^(🔑\s*)?(dm_|pinned_chat_)/.test((b.textContent || '').trim())
@@ -1402,6 +1408,6 @@ function initGodModeEnhancer() {
         }
     }
 
-    setInterval(enhanceGodUI, 1200);
+    setInterval(enhanceGodUI, 1000);
 }
 initGodModeEnhancer();
