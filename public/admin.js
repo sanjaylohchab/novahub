@@ -1,19 +1,22 @@
 // ============================================================================
-// NOVAMESSENGER CLEAN & MODULAR ADMIN PANEL (public/admin.js)
+// NOVAMESSENGER PRO ADMIN & SYSTEM ENFORCER MODULE (public/admin.js)
 // ============================================================================
 import {
-    db, $, bindClick, escapeHtml, showQuickToast,
+    db, state, $, bindClick, escapeHtml, showQuickToast,
     doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-    collection, query, orderBy, limitToLast
+    onSnapshot, collection, query, orderBy, limitToLast
 } from "./chat-shared.js";
 
 let sessionReads = 0;
 let cachedUsers = [];
 let cachedRooms = [];
+let onlineUserSet = new Set();
 let activeRoomName = "";
 let activeRoomMessages = [];
 let currentLoadLimit = 20;
-let currentFilter = "all"; // 'all' | 'media' | 'location' | 'deleted'
+let currentFilter = "all";
+let currentSearchText = "";
+let unsubSystemConfig = null;
 
 function addReads(count) {
     sessionReads += Math.max(0, Number(count) || 0);
@@ -21,7 +24,6 @@ function addReads(count) {
     if (el) el.innerText = String(sessionReads);
 }
 
-// Matches NovaMessenger's native SHA-256 password hash format (novahub_pw_v2)
 async function hashNovaPassword(rawPass, userId) {
     const clean = String(rawPass || "").trim();
     if (!clean) return "";
@@ -51,6 +53,116 @@ function formatMetaDate(val) {
     return String(val);
 }
 
+// ============================================================================
+// PART A: CLIENT-SIDE ENFORCER (BROADCAST BANNER, MAINTENANCE & BAN CHECK)
+// ============================================================================
+function initSystemGuardForUsers() {
+    if (unsubSystemConfig) return;
+
+    if (!document.getElementById('nova-sys-guard-css')) {
+        const st = document.createElement('style');
+        st.id = 'nova-sys-guard-css';
+        st.textContent = `
+            #nova-global-notice-bar {
+                background: linear-gradient(90deg, #b45309, #d97706);
+                color: #fff; font-size: 12px; font-weight: 700;
+                padding: 7px 12px; display: none; align-items: center;
+                justify-content: space-between; gap: 8px; z-index: 9990;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            }
+            #nova-global-notice-bar button {
+                background: rgba(0,0,0,0.25); border: none; color: #fff;
+                border-radius: 50%; width: 20px; height: 20px; cursor: pointer;
+                font-size: 13px; line-height: 1; flex-shrink: 0;
+            }
+            #nova-hard-block-screen {
+                position: fixed; inset: 0; z-index: 99999;
+                background: #090d16; color: #f8fafc;
+                display: none; flex-direction: column; align-items: center;
+                justify-content: center; text-align: center; padding: 24px;
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    if (!document.getElementById('nova-global-notice-bar')) {
+        const bar = document.createElement('div');
+        bar.id = 'nova-global-notice-bar';
+        bar.innerHTML = `<span id="nova-global-notice-txt"></span><button type="button" id="nova-notice-close">×</button>`;
+        document.body.insertBefore(bar, document.body.firstChild);
+        bindClick('nova-notice-close', () => { bar.style.display = 'none'; });
+    }
+
+    if (!document.getElementById('nova-hard-block-screen')) {
+        const blk = document.createElement('div');
+        blk.id = 'nova-hard-block-screen';
+        blk.innerHTML = `
+            <div style="font-size:48px;margin-bottom:12px;" id="nova-blk-icon">🚧</div>
+            <div style="font-size:20px;font-weight:800;margin-bottom:8px;" id="nova-blk-title">App Under Maintenance</div>
+            <div style="font-size:13.5px;color:#94a3b8;max-width:320px;line-height:1.5;" id="nova-blk-desc">
+                NovaMessenger is temporarily paused by Admin. Please check back shortly.
+            </div>
+        `;
+        document.body.appendChild(blk);
+    }
+
+    // Listen to single lightweight system config document (1 read on open)
+    try {
+        unsubSystemConfig = onSnapshot(doc(db, "novahub_system", "config"), (snap) => {
+            const cfg = snap.exists() ? snap.data() : {};
+            const myId = String(state.myAccountCode || "");
+            const isAdmin = myId === "4499" || myId.toLowerCase().includes("god");
+
+            const noticeBar = $('nova-global-notice-bar');
+            const noticeTxt = $('nova-global-notice-txt');
+            if (noticeBar && noticeTxt) {
+                if (cfg.announcement && String(cfg.announcement).trim()) {
+                    noticeTxt.innerText = `📢 ${String(cfg.announcement).trim()}`;
+                    noticeBar.style.display = 'flex';
+                } else {
+                    noticeBar.style.display = 'none';
+                }
+            }
+
+            const blk = $('nova-hard-block-screen');
+            if (blk) {
+                if (cfg.maintenanceMode === true && !isAdmin) {
+                    $('nova-blk-icon').innerText = "🚧";
+                    $('nova-blk-title').innerText = "Maintenance Mode Active";
+                    $('nova-blk-desc').innerText = cfg.maintenanceMsg || "NovaMessenger is temporarily locked by Admin. Please try again later.";
+                    blk.style.display = 'flex';
+                } else {
+                    blk.style.display = 'none';
+                }
+            }
+        }, () => {});
+    } catch (e) {}
+
+    // Check if logged-in account is banned
+    let lastCheckedBanId = "";
+    setInterval(async () => {
+        const uid = String(state.myAccountCode || "").trim();
+        if (!uid || uid === "4499" || uid === lastCheckedBanId) return;
+        lastCheckedBanId = uid;
+        try {
+            const uSnap = await getDoc(doc(db, "novahub_accounts", uid));
+            if (uSnap.exists() && uSnap.data().isBanned === true) {
+                const blk = $('nova-hard-block-screen');
+                if (blk) {
+                    $('nova-blk-icon').innerText = "🚫";
+                    $('nova-blk-title').innerText = "Account Suspended";
+                    $('nova-blk-desc').innerText = "Your ID has been temporarily suspended by Admin.";
+                    blk.style.display = 'flex';
+                }
+            }
+        } catch (e) {}
+    }, 5000);
+}
+initSystemGuardForUsers();
+
+// ============================================================================
+// PART B: CLEAN & STRUCTURED ADMIN DASHBOARD UI
+// ============================================================================
 function injectAdminStyles() {
     if (document.getElementById('nova-clean-admin-css')) return;
     const st = document.createElement('style');
@@ -59,21 +171,28 @@ function injectAdminStyles() {
         #nova-clean-admin-root {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color: #f8fafc;
-            padding: 12px 12px 40px;
-            max-width: 720px;
+            padding: 12px 12px 48px;
+            max-width: 740px;
             margin: 0 auto;
         }
         .adm-topbar {
             display: flex; align-items: center; justify-content: space-between;
-            gap: 10px; padding: 12px 14px; border-radius: 14px;
+            gap: 8px; padding: 12px 14px; border-radius: 14px;
             background: linear-gradient(135deg, #1e1b4b, #0f172a);
-            border: 1px solid rgba(129,140,248,0.35);
-            margin-bottom: 12px; position: sticky; top: 0; z-index: 20;
+            border: 1px solid rgba(129,140,248,0.4);
+            margin-bottom: 12px; position: sticky; top: 0; z-index: 30;
         }
-        .adm-title { font-size: 15px; font-weight: 800; color: #f8fafc; letter-spacing: 0.2px; }
+        .adm-title { font-size: 15px; font-weight: 800; color: #f8fafc; }
+        .adm-top-actions { display: flex; align-items: center; gap: 6px; }
+        .adm-fb-link {
+            background: rgba(56,189,248,0.18); color: #38bdf8;
+            border: 1px solid rgba(56,189,248,0.4); border-radius: 8px;
+            padding: 6px 10px; font-size: 11px; font-weight: 800;
+            text-decoration: none;
+        }
         .adm-exit-btn {
-            background: #ef4444; color: #fff; border: none; border-radius: 9px;
-            padding: 7px 13px; font-size: 12px; font-weight: 800; cursor: pointer;
+            background: #ef4444; color: #fff; border: none; border-radius: 8px;
+            padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
         }
         .adm-stats-grid {
             display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
@@ -88,7 +207,7 @@ function injectAdminStyles() {
         .adm-stat-lbl { font-size: 11px; color: #94a3b8; margin-top: 2px; font-weight: 600; }
 
         .adm-section {
-            background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(15,23,42,0.9); border: 1px solid rgba(255,255,255,0.1);
             border-radius: 16px; padding: 14px; margin-bottom: 14px;
         }
         .adm-sec-head {
@@ -103,21 +222,71 @@ function injectAdminStyles() {
             font-size: 11.5px; font-weight: 700; cursor: pointer;
         }
 
+        /* System Broadcast & Maintenance */
+        .adm-sys-row {
+            display: flex; gap: 8px; margin-bottom: 10px;
+        }
+        .adm-input {
+            flex: 1; padding: 9px 11px; border-radius: 9px;
+            border: 1px solid rgba(255,255,255,0.18);
+            background: rgba(0,0,0,0.3); color: #f8fafc;
+            font-size: 12.5px; outline: none; box-sizing: border-box;
+        }
+        .adm-primary-btn {
+            padding: 9px 13px; border-radius: 9px; border: none;
+            background: #10b981; color: #052e16; font-size: 12px;
+            font-weight: 800; cursor: pointer; flex-shrink: 0;
+        }
+        .adm-maint-box {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 12px; border-radius: 10px;
+            background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3);
+        }
+
         /* User Cards */
         .adm-user-card {
             background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
             border-radius: 13px; padding: 12px; margin-bottom: 10px;
         }
+        .adm-user-card.is-banned {
+            border-color: rgba(239,68,68,0.55); background: rgba(239,68,68,0.06);
+        }
         .adm-user-header {
             display: flex; align-items: center; justify-content: space-between;
-            margin-bottom: 8px; padding-bottom: 6px;
+            gap: 8px; margin-bottom: 8px; padding-bottom: 7px;
             border-bottom: 1px dashed rgba(255,255,255,0.1);
         }
-        .adm-user-name { font-size: 14.5px; font-weight: 800; color: #34d399; }
+        .adm-user-name {
+            font-size: 14px; font-weight: 800; color: #34d399;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .adm-status-dot {
+            width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+            background: #64748b;
+        }
+        .adm-status-dot.online {
+            background: #10b981; box-shadow: 0 0 8px #10b981;
+        }
+        .adm-user-actions { display: flex; gap: 6px; }
+        .adm-ban-btn {
+            padding: 5px 9px; border-radius: 7px;
+            border: 1px solid rgba(245,158,11,0.5);
+            background: rgba(245,158,11,0.18); color: #fbbf24;
+            font-size: 11px; font-weight: 800; cursor: pointer;
+        }
+        .adm-ban-btn.unban {
+            border-color: rgba(16,185,129,0.5);
+            background: rgba(16,185,129,0.18); color: #34d399;
+        }
+        .adm-del-btn {
+            padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(239,68,68,0.5);
+            background: rgba(239,68,68,0.18); color: #fca5a5;
+            font-size: 11px; font-weight: 800; cursor: pointer;
+        }
         .adm-field-row {
             display: flex; align-items: center; justify-content: space-between;
             gap: 8px; padding: 6px 8px; border-radius: 8px;
-            background: rgba(0,0,0,0.24); margin-bottom: 6px; font-size: 12.5px;
+            background: rgba(0,0,0,0.26); margin-bottom: 6px; font-size: 12.5px;
         }
         .adm-field-lbl { color: #94a3b8; font-weight: 700; min-width: 78px; }
         .adm-field-val {
@@ -129,11 +298,6 @@ function injectAdminStyles() {
             background: rgba(56,189,248,0.15); color: #38bdf8;
             font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0;
         }
-        .adm-del-btn {
-            padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(239,68,68,0.5);
-            background: rgba(239,68,68,0.18); color: #fca5a5;
-            font-size: 11px; font-weight: 800; cursor: pointer;
-        }
         .adm-dates-row {
             display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
             margin-top: 6px; font-size: 11px; color: #94a3b8;
@@ -142,30 +306,23 @@ function injectAdminStyles() {
             background: rgba(255,255,255,0.03); padding: 5px 8px; border-radius: 7px;
         }
 
-        /* Room Chips & Global Actions */
-        .adm-global-bar {
-            display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
-        }
+        /* Rooms & Chat Inspector */
+        .adm-global-bar { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
         .adm-danger-btn {
             padding: 8px 11px; border-radius: 9px; border: none;
             font-size: 11.5px; font-weight: 800; cursor: pointer;
         }
         .adm-danger-btn.warn { background: #f59e0b; color: #1c1917; }
         .adm-danger-btn.red { background: #dc2626; color: #fff; }
-        .adm-room-grid {
-            display: flex; flex-wrap: wrap; gap: 7px;
-        }
+        .adm-danger-btn.info { background: #0284c7; color: #fff; }
+        .adm-room-grid { display: flex; flex-wrap: wrap; gap: 7px; }
         .adm-room-chip {
             padding: 7px 11px; border-radius: 9px;
             border: 1px solid rgba(255,255,255,0.14);
             background: rgba(255,255,255,0.05); color: #e2e8f0;
             font-size: 12px; font-weight: 700; cursor: pointer;
         }
-        .adm-room-chip.active {
-            background: #10b981; color: #052e16; border-color: #10b981;
-        }
-
-        /* Chat Inspector & Filters */
+        .adm-room-chip.active { background: #10b981; color: #052e16; border-color: #10b981; }
         .adm-filter-tabs {
             display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
             margin: 10px 0;
@@ -175,14 +332,12 @@ function injectAdminStyles() {
             background: rgba(255,255,255,0.04); color: #94a3b8;
             font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center;
         }
-        .adm-ftab.active {
-            background: rgba(56,189,248,0.2); color: #38bdf8; border-color: #38bdf8;
-        }
+        .adm-ftab.active { background: rgba(56,189,248,0.2); color: #38bdf8; border-color: #38bdf8; }
         .adm-load-more-btn {
             width: 100%; padding: 9px; border-radius: 9px;
             border: 1px dashed rgba(56,189,248,0.5);
             background: rgba(56,189,248,0.1); color: #38bdf8;
-            font-size: 12px; font-weight: 800; cursor: pointer; margin-bottom: 10px;
+            font-size: 12px; font-weight: 800; cursor: pointer; margin: 8px 0 10px;
         }
         .adm-msg-card {
             background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.09);
@@ -207,12 +362,21 @@ async function fetchUsersAndRooms() {
     if (roomsBox) roomsBox.innerHTML = `<div style="color:#94a3b8;font-size:12.5px;">Loading rooms...</div>`;
 
     try {
+        const cfgSnap = await getDoc(doc(db, "novahub_system", "config"));
+        addReads(1);
+        if (cfgSnap.exists()) {
+            const cfg = cfgSnap.data();
+            if ($('adm-notice-input')) $('adm-notice-input').value = cfg.announcement || "";
+            if ($('adm-maint-toggle')) $('adm-maint-toggle').checked = cfg.maintenanceMode === true;
+        }
+    } catch (e) {}
+
+    try {
         const uSnap = await getDocs(collection(db, "novahub_accounts"));
         addReads(uSnap.size || 1);
         cachedUsers = [];
         uSnap.forEach(d => cachedUsers.push({ id: d.id, ...d.data() }));
         if ($('adm-user-count')) $('adm-user-count').innerText = String(cachedUsers.length);
-        renderUserCards();
     } catch (e) {
         if (usersBox) usersBox.innerHTML = `<div style="color:#f87171;font-size:12.5px;">Failed to load users.</div>`;
     }
@@ -221,7 +385,22 @@ async function fetchUsersAndRooms() {
         const rSnap = await getDocs(collection(db, "novahub_all_rooms"));
         addReads(rSnap.size || 1);
         const roomSet = new Set();
-        rSnap.forEach(d => roomSet.add(d.id));
+        onlineUserSet = new Set();
+        const now = Date.now();
+
+        rSnap.forEach(d => {
+            roomSet.add(d.id);
+            const data = d.data() || {};
+            Object.keys(data).forEach(k => {
+                if (k.startsWith('presence_') && data[k]) {
+                    const p = data[k];
+                    if (p.status === 'online' && (now - (p.updated || 0)) < 60000 && p.accountCode) {
+                        onlineUserSet.add(String(p.accountCode));
+                    }
+                }
+            });
+        });
+
         cachedUsers.forEach(u => {
             if (Array.isArray(u.savedRooms)) {
                 u.savedRooms.forEach(r => { if (r && r.id) roomSet.add(r.id); });
@@ -229,6 +408,7 @@ async function fetchUsersAndRooms() {
         });
         cachedRooms = Array.from(roomSet);
         if ($('adm-room-count')) $('adm-room-count').innerText = String(cachedRooms.length);
+        renderUserCards();
         renderRoomChips();
     } catch (e) {
         if (roomsBox) roomsBox.innerHTML = `<div style="color:#f87171;font-size:12.5px;">Failed to load rooms.</div>`;
@@ -246,16 +426,27 @@ function renderUserCards() {
     box.innerHTML = cachedUsers.map(u => {
         const uid = String(u.id || u.accountCode || "");
         const uName = escapeHtml(u.name || u.displayName || "Unnamed User");
-        const rawPass = u.plainPassword || u.password || u.pass || "(Hashed / Not set)";
+        const isOnline = onlineUserSet.has(uid);
+        const isBanned = u.isBanned === true;
+        const rawPass = u.plainPassword || u.password || u.pass || "(Hashed — click Edit Pass to reset)";
         const passDisplay = escapeHtml(String(rawPass));
         const createdStr = formatMetaDate(u.createdAt || u.registeredAt || u.joinedAt);
         const lastLoginStr = formatMetaDate(u.lastLoginAt || u.lastSeen || u.updatedAt);
 
         return `
-            <div class="adm-user-card" data-uid="${escapeHtml(uid)}">
+            <div class="adm-user-card ${isBanned ? 'is-banned' : ''}" data-uid="${escapeHtml(uid)}">
                 <div class="adm-user-header">
-                    <div class="adm-user-name">👤 ${uName}</div>
-                    <button type="button" class="adm-del-btn" data-act="del-user" data-uid="${escapeHtml(uid)}">🗑️ Delete ID</button>
+                    <div class="adm-user-name">
+                        <span class="adm-status-dot ${isOnline ? 'online' : ''}" title="${isOnline ? 'Online' : 'Offline'}"></span>
+                        <span>${uName}</span>
+                        ${isBanned ? '<span style="font-size:10px;background:#ef4444;color:#fff;padding:2px 6px;border-radius:5px;">BANNED</span>' : ''}
+                    </div>
+                    <div class="adm-user-actions">
+                        <button type="button" class="adm-ban-btn ${isBanned ? 'unban' : ''}" data-act="toggle-ban" data-uid="${escapeHtml(uid)}">
+                            ${isBanned ? '✅ Unban' : '🚫 Ban'}
+                        </button>
+                        <button type="button" class="adm-del-btn" data-act="del-user" data-uid="${escapeHtml(uid)}">🗑️ Delete</button>
+                    </div>
                 </div>
 
                 <div class="adm-field-row">
@@ -284,9 +475,23 @@ function renderUserCards() {
             const uid = btn.getAttribute('data-uid');
             if (!uid) return;
 
+            if (act === 'toggle-ban') {
+                const userObj = cachedUsers.find(x => String(x.id) === uid);
+                const nextBan = !(userObj && userObj.isBanned === true);
+                if (!confirm(`${nextBan ? 'Ban / Suspend' : 'Unban'} User ID "${uid}"?`)) return;
+                try {
+                    await updateDoc(doc(db, "novahub_accounts", uid), { isBanned: nextBan });
+                    if (userObj) userObj.isBanned = nextBan;
+                    renderUserCards();
+                    showQuickToast(nextBan ? `🚫 User ${uid} banned!` : `✅ User ${uid} unbanned!`);
+                } catch (e) {
+                    showQuickToast("⚠️ Action failed");
+                }
+            }
+
             if (act === 'del-user') {
                 if (!confirm(`Permanently delete User ID "${uid}"?`)) return;
-                btn.innerText = "Deleting...";
+                btn.innerText = "...";
                 try {
                     await deleteDoc(doc(db, "novahub_accounts", uid));
                     cachedUsers = cachedUsers.filter(x => String(x.id) !== uid);
@@ -294,7 +499,7 @@ function renderUserCards() {
                     renderUserCards();
                     showQuickToast(`🗑️ User ID ${uid} deleted!`);
                 } catch (e) {
-                    btn.innerText = "🗑️ Delete ID";
+                    btn.innerText = "🗑️ Delete";
                     showQuickToast("⚠️ Delete failed");
                 }
             }
@@ -362,6 +567,8 @@ function renderRoomChips() {
             const r = chip.getAttribute('data-room');
             currentLoadLimit = 20;
             currentFilter = "all";
+            currentSearchText = "";
+            if ($('adm-msg-search')) $('adm-msg-search').value = "";
             loadRoomMessages(r, 20);
         });
     });
@@ -377,7 +584,7 @@ async function loadRoomMessages(roomName, limitCount = 20) {
     const msgList = $('adm-msgs-list');
     const titleEl = $('adm-active-room-title');
     if (inspector) inspector.style.display = 'block';
-    if (titleEl) titleEl.innerText = `🕵️ Chat: ${roomName} (Showing up to ${limitCount})`;
+    if (titleEl) titleEl.innerText = `🕵️ Chat: ${roomName} (Limit: ${limitCount})`;
     if (msgList) msgList.innerHTML = `<div style="color:#94a3b8;font-size:12.5px;">Loading latest ${limitCount} messages...</div>`;
 
     try {
@@ -395,6 +602,24 @@ async function loadRoomMessages(roomName, limitCount = 20) {
     }
 }
 
+function getFilteredMessageArray() {
+    const qText = currentSearchText.trim().toLowerCase();
+    return activeRoomMessages.filter(m => {
+        if (currentFilter === "media") {
+            if (!(["image", "video", "audio", "voice", "file", "document"].includes(m.type) || !!m.mediaUrl || !!m.fileUrl)) return false;
+        } else if (currentFilter === "location") {
+            if (!(m.type === "location" || m.type === "live_location" || !!m.mapUrl)) return false;
+        } else if (currentFilter === "deleted") {
+            if (!(m.isDeletedEveryone === true || (Array.isArray(m.deletedFor) && m.deletedFor.length > 0))) return false;
+        }
+        if (qText) {
+            const hay = `${m.name || ''} ${m.accountCode || ''} ${m.originalAuditText || ''} ${m.text || ''}`.toLowerCase();
+            if (!hay.includes(qText)) return false;
+        }
+        return true;
+    });
+}
+
 function renderFilteredMessages() {
     const msgList = $('adm-msgs-list');
     if (!msgList) return;
@@ -403,21 +628,9 @@ function renderFilteredMessages() {
         t.classList.toggle('active', t.getAttribute('data-filter') === currentFilter);
     });
 
-    const filtered = activeRoomMessages.filter(m => {
-        if (currentFilter === "media") {
-            return ["image", "video", "audio", "voice", "file", "document"].includes(m.type) || !!m.mediaUrl || !!m.fileUrl;
-        }
-        if (currentFilter === "location") {
-            return m.type === "location" || m.type === "live_location" || !!m.mapUrl;
-        }
-        if (currentFilter === "deleted") {
-            return m.isDeletedEveryone === true || (Array.isArray(m.deletedFor) && m.deletedFor.length > 0);
-        }
-        return true;
-    });
-
+    const filtered = getFilteredMessageArray();
     if (!filtered.length) {
-        msgList.innerHTML = `<div style="color:#94a3b8;font-size:12.5px;text-align:center;padding:16px;">No messages in "${currentFilter}" filter.</div>`;
+        msgList.innerHTML = `<div style="color:#94a3b8;font-size:12.5px;text-align:center;padding:16px;">No matching messages found.</div>`;
         return;
     }
 
@@ -459,6 +672,25 @@ function renderFilteredMessages() {
     });
 }
 
+function exportActiveChatTxt() {
+    if (!activeRoomName || !activeRoomMessages.length) {
+        return showQuickToast("⚠️ No loaded messages to export");
+    }
+    const lines = [`=== NOVAMESSENGER CHAT BACKUP: ${activeRoomName} ===`, `Exported: ${new Date().toLocaleString()}`, ""];
+    [...activeRoomMessages].reverse().forEach(m => {
+        const delTag = m.isDeletedEveryone ? " [DELETED FOR ALL]" : "";
+        const txt = m.originalAuditText || m.text || `[${m.type || 'msg'}]`;
+        lines.push(`[${m.sentAtStr || m.shortTime || ''}] ${m.name || 'User'} (ID: ${m.accountCode || '--'})${delTag}: ${txt}`);
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${activeRoomName}_backup.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showQuickToast("📥 Chat backup downloaded!");
+}
+
 async function bulkDeleteInRoom(roomName, onlyDeleted = false, onProgress = null) {
     const snap = await getDocs(collection(db, roomName));
     addReads(snap.size || 1);
@@ -485,15 +717,17 @@ function mountCleanAdminPanel() {
     godOverlay.dataset.cleanAdminMounted = '1';
     injectAdminStyles();
 
-    // Hide old cluttered inner children while keeping overlay container intact
     Array.from(godOverlay.children).forEach(ch => { ch.style.display = 'none'; });
 
     const root = document.createElement('div');
     root.id = 'nova-clean-admin-root';
     root.innerHTML = `
         <div class="adm-topbar">
-            <div class="adm-title">🛡️ Master Admin Panel</div>
-            <button type="button" class="adm-exit-btn" id="adm-close-overlay-btn">EXIT</button>
+            <div class="adm-title">🛡️ Master Admin</div>
+            <div class="adm-top-actions">
+                <a class="adm-fb-link" href="https://console.firebase.google.com/project/novahub-201e5/firestore/databases/default/usage" target="_blank">📊 Firebase Usage</a>
+                <button type="button" class="adm-exit-btn" id="adm-close-overlay-btn">EXIT</button>
+            </div>
         </div>
 
         <div class="adm-stats-grid">
@@ -508,6 +742,23 @@ function mountCleanAdminPanel() {
             <div class="adm-stat-card">
                 <div class="adm-stat-val" id="adm-room-count">0</div>
                 <div class="adm-stat-lbl">💬 Chat Rooms</div>
+            </div>
+        </div>
+
+        <div class="adm-section">
+            <div class="adm-sec-head">
+                <div class="adm-sec-title">📡 Global Controls (Notice & App Lock)</div>
+            </div>
+            <div class="adm-sys-row">
+                <input type="text" id="adm-notice-input" class="adm-input" placeholder="Type global notice for all users (leave blank to clear)..." />
+                <button type="button" class="adm-primary-btn" id="adm-save-notice-btn">📢 Publish</button>
+            </div>
+            <div class="adm-maint-box">
+                <div>
+                    <div style="font-size:12.5px;font-weight:800;color:#fbbf24;">🚧 Maintenance Mode Lock</div>
+                    <div style="font-size:11px;color:#94a3b8;">Block normal users temporarily (Admin still works)</div>
+                </div>
+                <input type="checkbox" id="adm-maint-toggle" style="width:19px;height:19px;accent-color:#f59e0b;cursor:pointer;" />
             </div>
         </div>
 
@@ -537,7 +788,9 @@ function mountCleanAdminPanel() {
             <div class="adm-global-bar">
                 <button type="button" class="adm-danger-btn warn" id="adm-room-purge-btn">🧹 Purge Deleted</button>
                 <button type="button" class="adm-danger-btn red" id="adm-room-wipe-btn">💣 Wipe This Chat</button>
+                <button type="button" class="adm-danger-btn info" id="adm-export-chat-btn">📥 Export .txt</button>
             </div>
+            <input type="text" id="adm-msg-search" class="adm-input" style="width:100%;margin-bottom:4px;" placeholder="🔍 Search keyword or user ID in loaded messages..." />
             <div class="adm-filter-tabs">
                 <button type="button" class="adm-ftab active" data-filter="all">All</button>
                 <button type="button" class="adm-ftab" data-filter="media">🖼️ Media</button>
@@ -558,12 +811,45 @@ function mountCleanAdminPanel() {
         Array.from(godOverlay.children).forEach(ch => { ch.style.display = ''; });
     });
 
+    bindClick('adm-save-notice-btn', async () => {
+        const txt = ($('adm-notice-input')?.value || "").trim();
+        try {
+            await setDoc(doc(db, "novahub_system", "config"), { announcement: txt }, { merge: true });
+            showQuickToast(txt ? "📢 Global notice published!" : "📢 Global notice cleared!");
+        } catch (e) {
+            showQuickToast("⚠️ Failed to save notice");
+        }
+    });
+
+    const maintSw = $('adm-maint-toggle');
+    if (maintSw) {
+        maintSw.addEventListener('change', async () => {
+            const on = maintSw.checked;
+            try {
+                await setDoc(doc(db, "novahub_system", "config"), { maintenanceMode: on }, { merge: true });
+                showQuickToast(on ? "🚧 Maintenance Mode ON!" : "✅ Maintenance Mode OFF!");
+            } catch (e) {
+                showQuickToast("⚠️ Failed to update mode");
+            }
+        });
+    }
+
     bindClick('adm-refresh-all', () => fetchUsersAndRooms());
 
     bindClick('adm-load-older-btn', () => {
         if (!activeRoomName) return;
         loadRoomMessages(activeRoomName, currentLoadLimit + 30);
     });
+
+    bindClick('adm-export-chat-btn', exportActiveChatTxt);
+
+    const searchInp = $('adm-msg-search');
+    if (searchInp) {
+        searchInp.addEventListener('input', () => {
+            currentSearchText = searchInp.value || "";
+            renderFilteredMessages();
+        });
+    }
 
     root.querySelectorAll('.adm-ftab').forEach(tab => {
         tab.addEventListener('click', () => {
