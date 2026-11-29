@@ -25,14 +25,16 @@ function addReads(count) {
     if (el) el.innerText = String(sessionReads);
 }
 
-// Standard direct SHA-256 hash matching NovaMessenger's login screen
-async function hashDirectSha256(rawPass) {
+// Exact NovaMessenger passwordHash format: "sha256:<64-char-sha256-hex>"
+async function formatNovaPasswordHash(rawPass) {
     const clean = String(rawPass || "").trim();
     if (!clean) return "";
-    if (/^[a-f0-9]{64}$/i.test(clean)) return clean.toLowerCase();
+    if (/^sha256:[a-f0-9]{64}$/i.test(clean)) return clean.toLowerCase();
+    if (/^[a-f0-9]{64}$/i.test(clean)) return `sha256:${clean.toLowerCase()}`;
     const enc = new TextEncoder().encode(clean);
     const buf = await crypto.subtle.digest("SHA-256", enc);
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    return `sha256:${hex}`;
 }
 
 function formatMetaDate(val) {
@@ -82,7 +84,7 @@ function evaluateGuardVisibility() {
 }
 
 // ============================================================================
-// PART A: LOGIN HASH AUTO-HEALER (REPAIRS HASH BEFORE LOGIN CHECK)
+// PART A: LOGIN HASH AUTO-HEALER (FIXES MISSING "sha256:" PREFIX ON LOGIN)
 // ============================================================================
 function initLoginHashAutoHealer() {
     const loginBtn = $('btn-login-submit') || $('btn-login') || document.querySelector('#auth-screen button');
@@ -100,17 +102,15 @@ function initLoginHashAutoHealer() {
             const snap = await getDoc(doc(db, "novahub_accounts", uid));
             if (!snap.exists()) return;
             const data = snap.data() || {};
-            const directHash = await hashDirectSha256(rawPw);
+            const expectedHash = await formatNovaPasswordHash(rawPw);
 
-            // If Admin set plainPassword matching user's input, ensure all hash fields match direct SHA-256
-            if (data.plainPassword && String(data.plainPassword).trim() === rawPw && data.passwordHash !== directHash) {
+            if (data.plainPassword && String(data.plainPassword).trim() === rawPw && data.passwordHash !== expectedHash) {
                 await updateDoc(doc(db, "novahub_accounts", uid), {
-                    passwordHash: directHash,
-                    password: directHash
+                    passwordHash: expectedHash
                 }).catch(() => {});
             }
         } catch (e) {}
-    }, true); // Capture phase runs right before chat-core's login handler
+    }, true);
 }
 setTimeout(initLoginHashAutoHealer, 600);
 
@@ -594,10 +594,9 @@ function renderUserCards() {
                 if (!newPass || !newPass.trim()) return;
                 const cleanPass = newPass.trim();
                 try {
-                    const directHash = await hashDirectSha256(cleanPass);
+                    const formattedHash = await formatNovaPasswordHash(cleanPass);
                     await updateDoc(doc(db, "novahub_accounts", uid), {
-                        passwordHash: directHash,
-                        password: directHash,
+                        passwordHash: formattedHash,
                         plainPassword: cleanPass
                     });
                     showQuickToast(`✅ Password updated for ${uid}!`);
