@@ -2,7 +2,7 @@
 // NOVAMESSENGER PRO ADMIN & SYSTEM ENFORCER MODULE (public/admin.js)
 // ============================================================================
 import {
-    db, state, $, bindClick, escapeHtml, showQuickToast,
+    db, state, $, bindClick, escapeHtml, showQuickToast, hashPassword,
     doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
     onSnapshot, collection, query, orderBy, limitToLast
 } from "./chat-shared.js";
@@ -23,18 +23,6 @@ function addReads(count) {
     sessionReads += Math.max(0, Number(count) || 0);
     const el = $('adm-read-count');
     if (el) el.innerText = String(sessionReads);
-}
-
-// Exact NovaMessenger passwordHash format: "sha256:<64-char-sha256-hex>"
-async function formatNovaPasswordHash(rawPass) {
-    const clean = String(rawPass || "").trim();
-    if (!clean) return "";
-    if (/^sha256:[a-f0-9]{64}$/i.test(clean)) return clean.toLowerCase();
-    if (/^[a-f0-9]{64}$/i.test(clean)) return `sha256:${clean.toLowerCase()}`;
-    const enc = new TextEncoder().encode(clean);
-    const buf = await crypto.subtle.digest("SHA-256", enc);
-    const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-    return `sha256:${hex}`;
 }
 
 function formatMetaDate(val) {
@@ -84,35 +72,34 @@ function evaluateGuardVisibility() {
 }
 
 // ============================================================================
-// PART A: LOGIN HASH AUTO-HEALER (FIXES MISSING "sha256:" PREFIX ON LOGIN)
+// PART A: LOGIN HASH AUTO-HEALER (USES EXACT DOM IDs FROM chat-core.js)
 // ============================================================================
 function initLoginHashAutoHealer() {
-    const loginBtn = $('btn-login-submit') || $('btn-login') || document.querySelector('#auth-screen button');
+    const loginBtn = $('btn-auth-submit');
     if (!loginBtn || loginBtn.dataset.healerBound) return;
     loginBtn.dataset.healerBound = '1';
 
     loginBtn.addEventListener('click', async () => {
         try {
-            const idInp = $('login-code-input') || $('login-id') || document.querySelector('#auth-screen input[type="text"]');
-            const pwInp = $('login-pass-input') || $('login-pin') || document.querySelector('#auth-screen input[type="password"]');
-            const uid = (idInp?.value || "").trim();
-            const rawPw = (pwInp?.value || "").trim();
+            const uid = ($('auth-code')?.value || "").trim();
+            const rawPw = ($('auth-pass')?.value || "").trim();
             if (!uid || !rawPw) return;
 
             const snap = await getDoc(doc(db, "novahub_accounts", uid));
             if (!snap.exists()) return;
             const data = snap.data() || {};
-            const expectedHash = await formatNovaPasswordHash(rawPw);
+            const exactHash = await hashPassword(uid, rawPw);
 
-            if (data.plainPassword && String(data.plainPassword).trim() === rawPw && data.passwordHash !== expectedHash) {
+            // Repair passwordHash if Admin updated plainPassword earlier with mismatched hash
+            if (data.plainPassword && String(data.plainPassword).trim() === rawPw && data.passwordHash !== exactHash) {
                 await updateDoc(doc(db, "novahub_accounts", uid), {
-                    passwordHash: expectedHash
+                    passwordHash: exactHash
                 }).catch(() => {});
             }
         } catch (e) {}
     }, true);
 }
-setTimeout(initLoginHashAutoHealer, 600);
+setInterval(initLoginHashAutoHealer, 500);
 
 // ============================================================================
 // PART B: CLIENT-SIDE ENFORCER (BROADCAST BANNER, MAINTENANCE & BAN CHECK)
@@ -579,8 +566,13 @@ function renderUserCards() {
                     addReads(1);
                     if (newCheck.exists()) return showQuickToast("⚠️ That User ID already exists!");
 
-                    const data = { ...oldSnap.data(), accountCode: cleanNew };
-                    await setDoc(doc(db, "novahub_accounts", cleanNew), data);
+                    const oldData = oldSnap.data();
+                    const updatedData = { ...oldData, accountCode: cleanNew };
+                    // If plainPassword is stored, recompute passwordHash for the new ID as well
+                    if (oldData.plainPassword) {
+                        updatedData.passwordHash = await hashPassword(cleanNew, String(oldData.plainPassword).trim());
+                    }
+                    await setDoc(doc(db, "novahub_accounts", cleanNew), updatedData);
                     await deleteDoc(doc(db, "novahub_accounts", uid));
                     showQuickToast(`✅ User ID changed to ${cleanNew}`);
                     fetchUsersAndRooms();
@@ -594,9 +586,9 @@ function renderUserCards() {
                 if (!newPass || !newPass.trim()) return;
                 const cleanPass = newPass.trim();
                 try {
-                    const formattedHash = await formatNovaPasswordHash(cleanPass);
+                    const exactHash = await hashPassword(uid, cleanPass);
                     await updateDoc(doc(db, "novahub_accounts", uid), {
-                        passwordHash: formattedHash,
+                        passwordHash: exactHash,
                         plainPassword: cleanPass
                     });
                     showQuickToast(`✅ Password updated for ${uid}!`);
