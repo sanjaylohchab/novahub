@@ -17,6 +17,7 @@ let currentLoadLimit = 20;
 let currentFilter = "all";
 let currentSearchText = "";
 let unsubSystemConfig = null;
+let latestSystemCfg = {};
 
 function addReads(count) {
     sessionReads += Math.max(0, Number(count) || 0);
@@ -53,6 +54,33 @@ function formatMetaDate(val) {
     return String(val);
 }
 
+function isCurrentUserAdmin() {
+    const myId = String(state.myAccountCode || localStorage.getItem('nova_account_code') || "").trim().toLowerCase();
+    if (!myId) return false;
+    return myId === "4499" || myId === "god4499" || myId.includes("god") || myId.includes("admin");
+}
+
+function evaluateGuardVisibility() {
+    const blk = $('nova-hard-block-screen');
+    if (!blk) return;
+
+    const myId = String(state.myAccountCode || "").trim();
+    // Never block login screen (when myAccountCode is empty) and never block Admin IDs
+    if (!myId || isCurrentUserAdmin()) {
+        blk.style.display = 'none';
+        return;
+    }
+
+    if (latestSystemCfg.maintenanceMode === true) {
+        $('nova-blk-icon').innerText = "🚧";
+        $('nova-blk-title').innerText = "Maintenance Mode Active";
+        $('nova-blk-desc').innerText = latestSystemCfg.maintenanceMsg || "NovaMessenger is temporarily locked by Admin. Please try again later.";
+        blk.style.display = 'flex';
+    } else if (blk.dataset.banLocked !== '1') {
+        blk.style.display = 'none';
+    }
+}
+
 // ============================================================================
 // PART A: CLIENT-SIDE ENFORCER (BROADCAST BANNER, MAINTENANCE & BAN CHECK)
 // ============================================================================
@@ -81,6 +109,12 @@ function initSystemGuardForUsers() {
                 display: none; flex-direction: column; align-items: center;
                 justify-content: center; text-align: center; padding: 24px;
             }
+            #nova-blk-admin-btn {
+                margin-top: 22px; padding: 8px 14px; border-radius: 9px;
+                border: 1px solid rgba(255,255,255,0.16);
+                background: rgba(255,255,255,0.06); color: #94a3b8;
+                font-size: 11.5px; font-weight: 700; cursor: pointer;
+            }
         `;
         document.head.appendChild(st);
     }
@@ -102,53 +136,54 @@ function initSystemGuardForUsers() {
             <div style="font-size:13.5px;color:#94a3b8;max-width:320px;line-height:1.5;" id="nova-blk-desc">
                 NovaMessenger is temporarily paused by Admin. Please check back shortly.
             </div>
+            <button type="button" id="nova-blk-admin-btn">🔑 Admin Override</button>
         `;
         document.body.appendChild(blk);
+
+        bindClick('nova-blk-admin-btn', async () => {
+            const code = prompt("Enter Admin Override Code:");
+            if (!code) return;
+            if (code.trim() === "god4499" || code.trim() === "Admin7860") {
+                await setDoc(doc(db, "novahub_system", "config"), { maintenanceMode: false }, { merge: true }).catch(() => {});
+                blk.dataset.banLocked = '';
+                blk.style.display = 'none';
+                showQuickToast("✅ Maintenance Mode turned OFF!");
+            } else {
+                showQuickToast("⚠️ Invalid Admin Code");
+            }
+        });
     }
 
-    // Listen to single lightweight system config document (1 read on open)
     try {
         unsubSystemConfig = onSnapshot(doc(db, "novahub_system", "config"), (snap) => {
-            const cfg = snap.exists() ? snap.data() : {};
-            const myId = String(state.myAccountCode || "");
-            const isAdmin = myId === "4499" || myId.toLowerCase().includes("god");
+            latestSystemCfg = snap.exists() ? snap.data() : {};
 
             const noticeBar = $('nova-global-notice-bar');
             const noticeTxt = $('nova-global-notice-txt');
             if (noticeBar && noticeTxt) {
-                if (cfg.announcement && String(cfg.announcement).trim()) {
-                    noticeTxt.innerText = `📢 ${String(cfg.announcement).trim()}`;
+                if (latestSystemCfg.announcement && String(latestSystemCfg.announcement).trim()) {
+                    noticeTxt.innerText = `📢 ${String(latestSystemCfg.announcement).trim()}`;
                     noticeBar.style.display = 'flex';
                 } else {
                     noticeBar.style.display = 'none';
                 }
             }
-
-            const blk = $('nova-hard-block-screen');
-            if (blk) {
-                if (cfg.maintenanceMode === true && !isAdmin) {
-                    $('nova-blk-icon').innerText = "🚧";
-                    $('nova-blk-title').innerText = "Maintenance Mode Active";
-                    $('nova-blk-desc').innerText = cfg.maintenanceMsg || "NovaMessenger is temporarily locked by Admin. Please try again later.";
-                    blk.style.display = 'flex';
-                } else {
-                    blk.style.display = 'none';
-                }
-            }
+            evaluateGuardVisibility();
         }, () => {});
     } catch (e) {}
 
-    // Check if logged-in account is banned
     let lastCheckedBanId = "";
     setInterval(async () => {
+        evaluateGuardVisibility();
         const uid = String(state.myAccountCode || "").trim();
-        if (!uid || uid === "4499" || uid === lastCheckedBanId) return;
+        if (!uid || isCurrentUserAdmin() || uid === lastCheckedBanId) return;
         lastCheckedBanId = uid;
         try {
             const uSnap = await getDoc(doc(db, "novahub_accounts", uid));
             if (uSnap.exists() && uSnap.data().isBanned === true) {
                 const blk = $('nova-hard-block-screen');
                 if (blk) {
+                    blk.dataset.banLocked = '1';
                     $('nova-blk-icon').innerText = "🚫";
                     $('nova-blk-title').innerText = "Account Suspended";
                     $('nova-blk-desc').innerText = "Your ID has been temporarily suspended by Admin.";
@@ -156,7 +191,7 @@ function initSystemGuardForUsers() {
                 }
             }
         } catch (e) {}
-    }, 5000);
+    }, 1500);
 }
 initSystemGuardForUsers();
 
@@ -222,10 +257,7 @@ function injectAdminStyles() {
             font-size: 11.5px; font-weight: 700; cursor: pointer;
         }
 
-        /* System Broadcast & Maintenance */
-        .adm-sys-row {
-            display: flex; gap: 8px; margin-bottom: 10px;
-        }
+        .adm-sys-row { display: flex; gap: 8px; margin-bottom: 10px; }
         .adm-input {
             flex: 1; padding: 9px 11px; border-radius: 9px;
             border: 1px solid rgba(255,255,255,0.18);
@@ -243,7 +275,6 @@ function injectAdminStyles() {
             background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3);
         }
 
-        /* User Cards */
         .adm-user-card {
             background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
             border-radius: 13px; padding: 12px; margin-bottom: 10px;
@@ -264,9 +295,7 @@ function injectAdminStyles() {
             width: 9px; height: 9px; border-radius: 50%; display: inline-block;
             background: #64748b;
         }
-        .adm-status-dot.online {
-            background: #10b981; box-shadow: 0 0 8px #10b981;
-        }
+        .adm-status-dot.online { background: #10b981; box-shadow: 0 0 8px #10b981; }
         .adm-user-actions { display: flex; gap: 6px; }
         .adm-ban-btn {
             padding: 5px 9px; border-radius: 7px;
@@ -306,7 +335,6 @@ function injectAdminStyles() {
             background: rgba(255,255,255,0.03); padding: 5px 8px; border-radius: 7px;
         }
 
-        /* Rooms & Chat Inspector */
         .adm-global-bar { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
         .adm-danger-btn {
             padding: 8px 11px; border-radius: 9px; border: none;
