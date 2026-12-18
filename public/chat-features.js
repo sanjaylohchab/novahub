@@ -669,8 +669,10 @@ initScheme2KeypadAndPanic();
 // ============================================================================
 function initSleepGuard() {
     let sgEnabled = localStorage.getItem('nova_sg_enabled') !== 'false';
-    let sgMinutes = Math.max(1, parseInt(localStorage.getItem('nova_sg_minutes') || '2', 10) || 2);
+    let sgSeconds = Math.max(10, parseInt(localStorage.getItem('nova_sg_seconds') || '', 10) || (Math.max(1, parseInt(localStorage.getItem('nova_sg_minutes') || '2', 10) || 2) * 60));
     let sgTimer = null;
+    let sgCountdownInt = null;
+    let sgDeadline = 0;
 
     if (!document.getElementById('nova-sg-styles')) {
         const st = document.createElement('style');
@@ -746,12 +748,15 @@ function initSleepGuard() {
                 </div>
                 <div style="font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Quick Presets</div>
                 <div class="sg-chips">
-                    <button type="button" class="sg-chip" data-min="2">2 min</button>
-                    <button type="button" class="sg-chip" data-min="5">5 min</button>
-                    <button type="button" class="sg-chip" data-min="10">10 min</button>
+                    <button type="button" class="sg-chip" data-sec="15">15 sec</button>
+                    <button type="button" class="sg-chip" data-sec="30">30 sec</button>
+                    <button type="button" class="sg-chip" data-sec="45">45 sec</button>
+                    <button type="button" class="sg-chip" data-sec="60">1 min</button>
+                    <button type="button" class="sg-chip" data-sec="120">2 min</button>
+                    <button type="button" class="sg-chip" data-sec="300">5 min</button>
                 </div>
-                <div style="font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Custom Minutes</div>
-                <input type="number" id="sg-custom-min" min="1" max="120" class="sg-input" placeholder="Enter minutes (e.g. 3)" />
+                <div style="font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Custom Seconds</div>
+                <input type="number" id="sg-custom-min" min="10" max="7200" class="sg-input" placeholder="Seconds (e.g. 30)" />
                 <button type="button" class="sg-save-btn" id="sg-save-btn">Save Settings</button>
             </div>
         `;
@@ -765,23 +770,48 @@ function initSleepGuard() {
 
     function updateBadgeUI() {
         if (!sgBtn) return;
-        sgBtn.innerText = sgEnabled ? `🌙 ${sgMinutes}m` : '🌙 Off';
+        sgBtn.innerText = sgEnabled ? (sgSeconds < 60 ? `🌙 ${sgSeconds}s` : `🌙 ${Math.round(sgSeconds/60)}m`) : '🌙 Off';
         sgBtn.classList.toggle('sg-off', !sgEnabled);
     }
 
     function syncModalUI() {
         if (sw) sw.checked = sgEnabled;
-        if (customInp) customInp.value = sgMinutes;
-        chips.forEach(c => c.classList.toggle('active', Number(c.getAttribute('data-min')) === sgMinutes));
+        if (customInp) customInp.value = sgSeconds;
+        chips.forEach(c => c.classList.toggle('active', Number(c.getAttribute('data-sec')) === sgSeconds));
     }
 
+    function sgCountdownEl() {
+        let el = document.getElementById('sg-countdown');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'sg-countdown';
+            el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99997;background:rgba(127,29,29,.95);color:#fff;font-weight:800;font-size:14px;padding:8px 16px;border-radius:999px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);';
+            document.body.appendChild(el);
+        }
+        return el;
+    }
     function resetSleepTimer() {
         clearTimeout(sgTimer);
+        clearInterval(sgCountdownInt);
+        sgCountdownEl().style.display = 'none';
         if (!sgEnabled || !state.myAccountCode) return;
+        sgDeadline = Date.now() + sgSeconds * 1000;
+        sgCountdownInt = setInterval(() => {
+            const left = Math.ceil((sgDeadline - Date.now()) / 1000);
+            const el = sgCountdownEl();
+            if (left <= 20 && left > 0) {
+                el.innerText = `🌙 Sleep Guard: ${left} second`;
+                el.style.display = 'block';
+            } else {
+                el.style.display = 'none';
+            }
+            if (left <= 0) clearInterval(sgCountdownInt);
+        }, 250);
         sgTimer = setTimeout(() => {
+            sgCountdownEl().style.display = 'none';
             updatePresence("offline", true);
             exitToArcadeNow();
-        }, sgMinutes * 60 * 1000);
+        }, sgSeconds * 1000);
     }
 
     if (sgBtn) {
@@ -796,22 +826,22 @@ function initSleepGuard() {
 
     chips.forEach(c => {
         c.addEventListener('click', () => {
-            const m = Number(c.getAttribute('data-min'));
+            const m = Number(c.getAttribute('data-sec'));
             if (customInp) customInp.value = m;
             chips.forEach(x => x.classList.toggle('active', x === c));
         });
     });
 
     bindClick('sg-save-btn', () => {
-        const val = parseInt(customInp?.value || '2', 10);
+        const val = parseInt(customInp?.value || '30', 10);
         sgEnabled = !!(sw && sw.checked);
-        sgMinutes = (isNaN(val) || val < 1) ? 2 : Math.min(val, 120);
+        sgSeconds = (isNaN(val) || val < 10) ? 30 : Math.min(val, 7200);
         localStorage.setItem('nova_sg_enabled', String(sgEnabled));
-        localStorage.setItem('nova_sg_minutes', String(sgMinutes));
+        localStorage.setItem('nova_sg_seconds', String(sgSeconds));
         updateBadgeUI();
         resetSleepTimer();
         closeLayer(modal);
-        showQuickToast(sgEnabled ? `🌙 Sleep Guard ON (${sgMinutes} min)` : '🌙 Sleep Guard OFF');
+        showQuickToast(sgEnabled ? `🌙 Sleep Guard ON (${sgSeconds} second)` : '🌙 Sleep Guard OFF');
     });
 
     ['touchstart', 'click', 'keydown', 'scroll', 'input'].forEach(evt => {

@@ -374,7 +374,7 @@ function listenToMessages(roomId) {
                     e.stopPropagation();
                     const fresh = state.cachedMessages[id] || m;
                     if (fresh.isViewOnce && (!fresh.viewedBy || !fresh.viewedBy.includes(state.myUid))) openViewOnceModal(id, fresh);
-                    else if (fresh.type === 'image' && e.target.closest('img.msg-media')) openPhotoViewer(fresh);
+                    else if (fresh.type === 'image' && e.target.closest('img.msg-media')) openPhotoViewer(fresh, id);
                     else openContextMenu(e, id, fresh);
                 });
 
@@ -416,7 +416,7 @@ function listenToMessages(roomId) {
 
 
 // Full-screen photo viewer: tap photo to open, pinch / double-tap to zoom
-function openPhotoViewer(m) {
+function openPhotoViewer(m, startId) {
     document.getElementById('nova-photo-viewer')?.remove();
     const wrap = document.createElement('div');
     wrap.id = 'nova-photo-viewer';
@@ -435,6 +435,38 @@ function openPhotoViewer(m) {
         </div>`;
     document.body.appendChild(wrap);
     const img = wrap.querySelector('#npv-img');
+    // Gallery: all photos in this chat, swipe / arrows for next-prev
+    const gallery = Object.entries(state.cachedMessages || {})
+        .filter(([, x]) => x && x.type === 'image' && !x.isViewOnce && x.mediaUrl && !x.isDeletedEveryone)
+        .sort((a, b) => (a[1].sentMs || 0) - (b[1].sentMs || 0));
+    let gIdx = Math.max(0, gallery.findIndex(([gid]) => gid === startId));
+    const counter = document.createElement('div');
+    counter.style.cssText = 'text-align:center;color:#cbd5e1;font-size:12px;padding:8px;';
+    wrap.appendChild(counter);
+    function showPhoto(i) {
+        if (!gallery.length) return;
+        gIdx = (i + gallery.length) % gallery.length;
+        const gm = gallery[gIdx][1];
+        img.src = gm.mediaUrl;
+        counter.innerText = `${gIdx + 1} / ${gallery.length}`;
+        reset();
+    }
+    if (gallery.length > 1) {
+        counter.innerText = `${gIdx + 1} / ${gallery.length}`;
+        let swipeX = null;
+        wrap.addEventListener('touchstart', (e) => { if (e.touches.length === 1) swipeX = e.touches[0].clientX; }, { passive: true });
+        wrap.addEventListener('touchend', (e) => {
+            if (swipeX === null || scale > 1) return;
+            const dx = e.changedTouches[0].clientX - swipeX;
+            if (Math.abs(dx) > 60) showPhoto(gIdx + (dx < 0 ? 1 : -1));
+            swipeX = null;
+        }, { passive: true });
+        document.addEventListener('keydown', function arrows(e) {
+            if (!document.body.contains(wrap)) { document.removeEventListener('keydown', arrows); return; }
+            if (e.key === 'ArrowRight') showPhoto(gIdx + 1);
+            if (e.key === 'ArrowLeft') showPhoto(gIdx - 1);
+        });
+    }
     const stage = wrap.querySelector('#npv-stage');
     let scale = 1, tx = 0, ty = 0, startDist = 0, startScale = 1, lastTap = 0, panStart = null;
     const apply = () => { img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`; };

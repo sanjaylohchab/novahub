@@ -256,7 +256,15 @@
         { id: 'ocean', name: 'Ocean', css: 'radial-gradient(circle at 50% 100%,rgba(14,165,233,.30),transparent 58%),linear-gradient(180deg,#04131c,#0a2e44)', size: '', color: '#04131c' },
         { id: 'rose', name: 'Rose', css: 'radial-gradient(circle at 15% 15%,rgba(236,72,153,.26),transparent 50%),linear-gradient(160deg,#1a0912,#33091d)', size: '', color: '#1a0912' },
         { id: 'carbon', name: 'Carbon', css: 'repeating-linear-gradient(45deg,rgba(255,255,255,.045) 0 10px,transparent 10px 20px),repeating-linear-gradient(-45deg,rgba(255,255,255,.045) 0 10px,transparent 10px 20px)', size: '', color: '#0c0f14' },
-        { id: 'sand', name: 'Sand Light', css: 'radial-gradient(rgba(120,90,40,.16) 1.2px,transparent 1.3px),linear-gradient(180deg,#f3ead8,#e9dcc0)', size: '22px 22px,auto', color: '#efe4cb' }
+        { id: 'sand', name: 'Sand Light', css: 'radial-gradient(rgba(120,90,40,.16) 1.2px,transparent 1.3px),linear-gradient(180deg,#f3ead8,#e9dcc0)', size: '22px 22px,auto', color: '#efe4cb' },
+        { id: 'sunset', name: 'Sunset', css: 'radial-gradient(circle at 50% 85%,rgba(249,115,22,.45),transparent 55%),linear-gradient(180deg,#1e1b4b,#7c2d12)', size: '', color: '#2a1638' },
+        { id: 'forest', name: 'Forest', css: 'radial-gradient(circle at 20% 20%,rgba(74,222,128,.22),transparent 45%),linear-gradient(170deg,#052e16,#0f2a1a)', size: '', color: '#07281a' },
+        { id: 'royal', name: 'Royal Purple', css: 'radial-gradient(circle at 80% 15%,rgba(192,132,252,.35),transparent 50%),linear-gradient(160deg,#2e1065,#120826)', size: '', color: '#1d0b3d' },
+        { id: 'gold', name: 'Black Gold', css: 'radial-gradient(rgba(234,179,8,.16) 1.2px,transparent 1.3px),linear-gradient(160deg,#111,#1c1917)', size: '24px 24px,auto', color: '#141210' },
+        { id: 'sky', name: 'Sky Light', css: 'radial-gradient(circle at 85% 10%,rgba(255,255,255,.7),transparent 40%),linear-gradient(180deg,#bae6fd,#e0f2fe)', size: '', color: '#d9f1fd' },
+        { id: 'hearts', name: 'Soft Pink', css: 'radial-gradient(rgba(244,114,182,.18) 2px,transparent 2.2px),linear-gradient(160deg,#2a0a1a,#3b1024)', size: '26px 26px,auto', color: '#2e0d1e' },
+        { id: 'grid', name: 'Neon Grid', css: 'linear-gradient(rgba(0,242,254,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(0,242,254,.10) 1px,transparent 1px),linear-gradient(180deg,#020617,#0f172a)', size: '28px 28px,28px 28px,auto', color: '#050b18' },
+        { id: 'plain', name: 'Plain Black', css: '', size: '', color: '#000000' }
     ];
     function wallpaperOf(room) {
         var id = lsGet('nova_adv_wall_' + room) || 'default';
@@ -274,27 +282,48 @@
             });
         });
     }
+    // Synced wallpaper: saved on the room doc, so both phones change.
+    var wallSyncRoom = '';
+    var wallUnsub = null;
+    function syncWallpaper(room) {
+        if (!room || room === 'default' || room === wallSyncRoom) return;
+        wallSyncRoom = room;
+        import('./chat-shared.js').then(function (mod) {
+            if (wallUnsub) wallUnsub();
+            wallUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', room), function (snap) {
+                var d = snap.exists() ? snap.data() : null;
+                if (d && d.wallpaper) {
+                    lsSet('nova_adv_wall_' + room, d.wallpaper);
+                    applyWallpaper();
+                }
+            }, function () {});
+        }).catch(function () {});
+    }
+    function pushWallpaper(room, id) {
+        import('./chat-shared.js').then(function (mod) {
+            return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', room), {
+                wallpaper: id,
+                wallpaperUpdatedBy: lsGet('nova_username') || 'Friend',
+                wallpaperUpdatedAt: Date.now()
+            }, { merge: true });
+        }).catch(function () {});
+    }
     guard('wall-build', function () {
-        // Header button, just before the voice-call button.
-        var voiceBtn = $('btn-voice-call');
-        if (voiceBtn && !$('btn-na-wallpaper')) {
-            var btn = document.createElement('button');
-            btn.className = 'icon-btn';
-            btn.id = 'btn-na-wallpaper';
-            btn.type = 'button';
-            btn.title = 'Chat Wallpaper';
-            var ico = document.createElement('span');
-            ico.className = 'material-icons';
-            ico.style.fontSize = '19px'; ico.style.color = '#c084fc';
-            ico.textContent = 'wallpaper';
-            btn.appendChild(ico);
-            voiceBtn.parentElement.insertBefore(btn, voiceBtn);
-            btn.addEventListener('click', function (e) {
+        // Wallpaper option lives inside the profile drawer, not the header.
+        var drawer = $('contact-info-drawer');
+        if (drawer && !$('di-wallpaper')) {
+            var row = document.createElement('div');
+            row.id = 'di-wallpaper';
+            row.className = 'info-item';
+            row.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#c084fc;">wallpaper</span><span>Chat Wallpaper</span></div><div class="info-item-right"><span>Dono ke phone par</span><span class="material-icons">chevron_right</span></div>';
+            row.addEventListener('click', function (e) {
                 e.stopPropagation();
                 applyWallpaper();
                 var m = $('na-wall-modal');
                 if (m) m.classList.add('open');
             });
+            var anchor = drawer.querySelector('.info-group');
+            if (anchor) anchor.appendChild(row); else drawer.appendChild(row);
         }
         // Picker sheet
         if ($('na-wall-modal')) return;
@@ -310,7 +339,7 @@
         title.textContent = '🖼️ Chat Wallpaper';
         var sub = document.createElement('div');
         sub.style.cssText = 'font-size:11.5px;color:#94a3b8;margin-top:2px;';
-        sub.textContent = 'Sirf is phone par lagega, har chat ke liye alag. Chat Theme se alag hai.';
+        sub.textContent = 'Dono ke phone par lagega, har chat ke liye alag.';
         titleWrap.appendChild(title); titleWrap.appendChild(sub);
         var closeBtn = document.createElement('button');
         closeBtn.type = 'button'; closeBtn.textContent = '✕';
@@ -330,8 +359,8 @@
             opt.style.backgroundColor = w.color || '#0d1522';
             opt.textContent = w.name;
             opt.addEventListener('click', function () {
-                if (w.id === 'default') lsDel('nova_adv_wall_' + roomKey());
-                else lsSet('nova_adv_wall_' + roomKey(), w.id);
+                lsSet('nova_adv_wall_' + roomKey(), w.id);
+                pushWallpaper(roomKey(), w.id);
                 applyWallpaper();
                 modal.classList.remove('open');
                 toast('🖼️ Wallpaper: ' + w.name);
@@ -565,4 +594,39 @@
         onRoomChange(currentRoom, true);
         scanMessages();
     });
+
+    // ================================================= 6. PROFILE + PRIVACY
+    guard('profile-click', function () {
+        var head = $('open-contact-info');
+        var drawer = $('contact-info-drawer');
+        if (head && drawer) {
+            head.addEventListener('click', function () {
+                if (roomKey() && roomKey() !== 'default') drawer.classList.add('is-open');
+            });
+        }
+    });
+    guard('privacy-blur', function () {
+        var blur = document.createElement('div');
+        blur.id = 'na-privacy-blur';
+        blur.style.cssText = 'position:fixed;inset:0;z-index:99998;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(5,10,18,.92);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);color:#e2e8f0;';
+        blur.innerHTML = '<div style="font-size:44px;">🔒</div><div style="font-weight:800;font-size:16px;">NovaHub</div><div style="font-size:12px;color:#94a3b8;">Chat chhupi hui hai</div>';
+        document.body.appendChild(blur);
+        function hideChat() { blur.style.display = 'flex'; }
+        function showChat() {
+            // If app PIN lock is on, demand PIN before showing chat again.
+            if (lsGet('nova_app_lock_enabled') === 'true' && lsGet('nova_app_lock_pin')) {
+                var lock = $('app-lock-screen');
+                if (lock) lock.classList.add('is-open');
+            }
+            setTimeout(function () { blur.style.display = 'none'; }, 350);
+        }
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') hideChat(); else showChat();
+        });
+        window.addEventListener('pagehide', hideChat);
+        window.addEventListener('blur', hideChat);
+        window.addEventListener('focus', showChat);
+    });
+    // Keep wallpaper sync attached to the open room.
+    setInterval(function () { guard('wall-sync', function () { syncWallpaper(roomKey()); }); }, 1500);
 })();

@@ -156,7 +156,7 @@ function initSnapCameraAndCallFilters() {
             display: flex; align-items: center; justify-content: center;
         }
         #snap-video, #snap-preview-img {
-            width: 100%; height: 100%; object-fit: cover;
+            width: 100%; height: 100%; object-fit: contain; background: #000;
         }
         #snap-overlay-emoji {
             position: absolute; left: 50%; transform: translate(-50%, -50%);
@@ -340,7 +340,7 @@ function initSnapCameraAndCallFilters() {
         if (snapStream) snapStream.getTracks().forEach(t => t.stop());
         try {
             snapStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode, width: { ideal: 1080 }, height: { ideal: 1440 } },
+                video: { facingMode, width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 0.5625 } },
                 audio: false
             });
             const vid = $('snap-video');
