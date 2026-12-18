@@ -39,6 +39,7 @@
         '#nova-bottom-nav button.active{color:#00f2fe;}',
         '#nova-bottom-nav .material-icons{font-size:22px;}',
         'body.nova-chat-open #nova-bottom-nav{display:none;}',
+        '#wa-bottom-nav{display:none !important;}',
         '.sidebar{padding-bottom:86px;}',
         /* Splash */
         '#nova-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 35%,rgba(0,242,254,.25),transparent 55%),#050b14;color:#fff;transition:opacity .45s ease;}',
@@ -71,10 +72,11 @@
         var nav = document.createElement('div');
         nav.id = 'nova-bottom-nav';
         nav.innerHTML =
+            '<button type="button" data-nav="updates"><span class="material-icons">donut_large</span>Updates</button>' +
+            '<button type="button" data-nav="calls"><span class="material-icons">call</span>Calls</button>' +
             '<button type="button" data-nav="chats" class="active"><span class="material-icons">chat</span>Chats</button>' +
-            '<button type="button" data-nav="status"><span class="material-icons">donut_large</span>Status</button>' +
             '<button type="button" data-nav="games"><span class="material-icons">sports_esports</span>Games</button>' +
-            '<button type="button" data-nav="profile"><span class="material-icons">person</span>Profile</button>';
+            '<button type="button" data-nav="you"><span class="material-icons">person</span>You</button>';
         document.body.appendChild(nav);
         nav.addEventListener('click', function (e) {
             var btn = e.target.closest('button[data-nav]');
@@ -82,10 +84,11 @@
             nav.querySelectorAll('button').forEach(function (b) { b.classList.remove('active'); });
             btn.classList.add('active');
             var kind = btn.getAttribute('data-nav');
-            if (kind === 'chats' && $('tab-chats')) $('tab-chats').click();
-            if (kind === 'status' && $('tab-status')) $('tab-status').click();
-            if (kind === 'games') window.location.href = 'index.html';
-            if (kind === 'profile' && $('my-profile-chip-btn')) $('my-profile-chip-btn').click();
+            if (kind === 'games') { window.location.href = 'index.html'; return; }
+            var waBtn = document.querySelector('#wa-bottom-nav .wa-nav-btn[data-tab="' + kind + '"]');
+            if (waBtn) waBtn.click();
+            else if (kind === 'chats' && $('tab-chats')) $('tab-chats').click();
+            else if (kind === 'updates' && $('tab-status')) $('tab-status').click();
         });
         // Chat khula ho to bottom nav chhupa do
         var chatView = $('chat-view');
@@ -104,4 +107,189 @@
             try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
         }
     }, { passive: true });
+
+    // ============================================================ GAME IN CHAT
+    // TicTacToe dost ke saath, chat ke andar. Hide = sirf game.
+    // Left upar kone par 3 tap = chat wapas.
+    try {
+        var gStyle = document.createElement('style');
+        gStyle.textContent = [
+            '#nova-game-panel{position:fixed;left:10px;right:10px;top:max(64px,env(safe-area-inset-top,64px));z-index:500;background:rgba(8,15,26,.96);backdrop-filter:blur(22px);border:1px solid rgba(0,242,254,.3);border-radius:22px;padding:14px;color:#f1f5f9;display:none;box-shadow:0 20px 50px rgba(0,0,0,.6);}',
+            '#nova-game-panel.open{display:block;}',
+            '#nova-game-panel.full{inset:0;left:0;right:0;top:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#050b14;}',
+            '.ng-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;width:100%;max-width:360px;}',
+            '.ng-title{font-weight:900;font-size:16px;}',
+            '.ng-btn{background:rgba(255,255,255,.1);border:none;color:#fff;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800;cursor:pointer;}',
+            '.ng-board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:10px auto;width:100%;}',
+            '.ng-cell{aspect-ratio:1;border-radius:16px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:40px;font-weight:900;cursor:pointer;}',
+            '.ng-cell.x{color:#00f2fe;} .ng-cell.o{color:#f472b6;}',
+            '.ng-status{text-align:center;font-size:13px;color:#cbd5e1;min-height:18px;}',
+            '#nova-game-invite{position:fixed;left:12px;right:12px;top:max(64px,env(safe-area-inset-top,64px));z-index:501;background:rgba(8,15,26,.97);border:1px solid rgba(0,242,254,.4);border-radius:18px;padding:14px;color:#fff;display:none;text-align:center;}',
+            '#nova-game-invite.open{display:block;}',
+            '#nova-triple-zone{position:fixed;left:0;top:0;width:90px;height:90px;z-index:99990;display:none;}'
+        ].join('\n');
+        document.head.appendChild(gStyle);
+
+        var panel = document.createElement('div');
+        panel.id = 'nova-game-panel';
+        panel.innerHTML =
+            '<div class="ng-head"><div class="ng-title">🎮 TicTacToe</div>' +
+            '<div style="display:flex;gap:6px;"><button type="button" class="ng-btn" id="ng-hide">🙈 Hide Chat</button>' +
+            '<button type="button" class="ng-btn" id="ng-close">✕</button></div></div>' +
+            '<div class="ng-status" id="ng-status">Game shuru karo</div>' +
+            '<div class="ng-board" id="ng-board"></div>' +
+            '<div style="text-align:center;"><button type="button" class="ng-btn" id="ng-restart">🔄 Naya Game</button></div>';
+        document.body.appendChild(panel);
+
+        var invite = document.createElement('div');
+        invite.id = 'nova-game-invite';
+        invite.innerHTML = '<div style="font-weight:900;margin-bottom:10px;">🎮 Dost ne TicTacToe challenge bheja hai!</div>' +
+            '<div style="display:flex;gap:8px;justify-content:center;">' +
+            '<button type="button" class="ng-btn" id="ng-accept" style="background:#00a884;">✅ Khelo</button>' +
+            '<button type="button" class="ng-btn" id="ng-decline">❌ Nahi</button></div>';
+        document.body.appendChild(invite);
+
+        var zone = document.createElement('div');
+        zone.id = 'nova-triple-zone';
+        document.body.appendChild(zone);
+        var tapCount = 0, tapTimer = null;
+        zone.addEventListener('click', function () {
+            tapCount++;
+            clearTimeout(tapTimer);
+            if (tapCount >= 3) {
+                tapCount = 0;
+                panel.classList.remove('full');
+                zone.style.display = 'none';
+            } else {
+                tapTimer = setTimeout(function () { tapCount = 0; }, 650);
+            }
+        });
+
+        var boardEl = $('ng-board');
+        for (var i = 0; i < 9; i++) {
+            var cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = 'ng-cell';
+            cell.setAttribute('data-i', String(i));
+            boardEl.appendChild(cell);
+        }
+
+        var myCode = function () { try { return localStorage.getItem('nova_account_code') || localStorage.getItem('nova_my_code') || ''; } catch (e) { return ''; } };
+        var roomId = function () { try { return localStorage.getItem('nova_last_room') || ''; } catch (e) { return ''; } };
+        var game = null, unsub = null, watchedRoom = '';
+
+        function winner(b) {
+            var lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            for (var k = 0; k < lines.length; k++) {
+                var a = lines[k][0], c = lines[k][1], d = lines[k][2];
+                if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+            }
+            return b.every(function (x) { return x; }) ? 'draw' : '';
+        }
+        function mySymbol() {
+            if (!game) return '';
+            if (game.p1 === myCode()) return 'X';
+            if (game.p2 === myCode()) return 'O';
+            return '';
+        }
+        function render() {
+            if (!game) return;
+            var cells = boardEl.querySelectorAll('.ng-cell');
+            game.board.forEach(function (v, idx) {
+                cells[idx].innerText = v || '';
+                cells[idx].className = 'ng-cell' + (v ? ' ' + v.toLowerCase() : '');
+            });
+            var w = winner(game.board);
+            var st = $('ng-status');
+            if (game.status === 'invite') st.innerText = 'Dost ke jawab ka intezaar...';
+            else if (w === 'draw') st.innerText = '🤝 Draw ho gaya!';
+            else if (w) st.innerText = (w === mySymbol() ? '🏆 Tum jeet gaye!' : '😅 Dost jeet gaya');
+            else st.innerText = game.turn === mySymbol() ? '👉 Tumhari chaal (' + mySymbol() + ')' : '⏳ Dost ki chaal...';
+        }
+        function save(patch) {
+            import('./chat-shared.js').then(function (mod) {
+                var next = Object.assign({}, game, patch);
+                return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', roomId()), { tttGame: next }, { merge: true });
+            }).catch(function () {});
+        }
+        function watch() {
+            var r = roomId();
+            if (!r || r === watchedRoom) return;
+            watchedRoom = r;
+            import('./chat-shared.js').then(function (mod) {
+                if (unsub) unsub();
+                unsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', r), function (snap) {
+                    var d = snap.exists() ? snap.data() : null;
+                    if (!d || !d.tttGame) return;
+                    game = d.tttGame;
+                    var mine = mySymbol();
+                    if (game.status === 'invite' && game.p2 === myCode()) invite.classList.add('open');
+                    else invite.classList.remove('open');
+                    if (game.status === 'playing' && mine) panel.classList.add('open');
+                    render();
+                }, function () {});
+            }).catch(function () {});
+        }
+        setInterval(watch, 1500);
+
+        boardEl.addEventListener('click', function (e) {
+            var cell = e.target.closest('.ng-cell');
+            if (!cell || !game || game.status !== 'playing') return;
+            var idx = Number(cell.getAttribute('data-i'));
+            if (game.board[idx] || game.turn !== mySymbol() || winner(game.board)) return;
+            var b = game.board.slice();
+            b[idx] = mySymbol();
+            save({ board: b, turn: mySymbol() === 'X' ? 'O' : 'X', updatedAt: Date.now() });
+        });
+        $('ng-restart').addEventListener('click', function () {
+            if (!game) return;
+            save({ board: ['','','','','','','','',''], turn: 'X', status: 'playing', updatedAt: Date.now() });
+        });
+        $('ng-close').addEventListener('click', function () {
+            panel.classList.remove('open', 'full');
+            zone.style.display = 'none';
+        });
+        $('ng-hide').addEventListener('click', function () {
+            panel.classList.add('full');
+            zone.style.display = 'block';
+        });
+        $('ng-accept').addEventListener('click', function () {
+            invite.classList.remove('open');
+            panel.classList.add('open');
+            save({ status: 'playing', updatedAt: Date.now() });
+        });
+        $('ng-decline').addEventListener('click', function () {
+            invite.classList.remove('open');
+            save({ status: 'declined', updatedAt: Date.now() });
+        });
+
+        // Game button chat header mein, shield ke paas
+        var shield = $('btn-chat-panic');
+        if (shield && !$('btn-nova-game')) {
+            var gb = document.createElement('button');
+            gb.className = 'icon-btn';
+            gb.id = 'btn-nova-game';
+            gb.type = 'button';
+            gb.title = 'Dost ke saath Game';
+            gb.innerHTML = '<span class="material-icons" style="font-size:19px;color:#c084fc;">sports_esports</span>';
+            shield.parentElement.insertBefore(gb, shield);
+            gb.addEventListener('click', function () {
+                var r = roomId();
+                if (!r) return;
+                import('./chat-shared.js').then(function (mod) {
+                    // Dost ka code room ke naam se nikaalne ki koshish, warna khaali invite
+                    var parts = r.split(/[_-]/).filter(Boolean);
+                    var peer = parts.find(function (x) { return x !== myCode(); }) || '';
+                    game = {
+                        type: 'tictactoe', status: peer ? 'invite' : 'playing',
+                        board: ['','','','','','','','',''], turn: 'X',
+                        p1: myCode(), p2: peer, updatedAt: Date.now()
+                    };
+                    panel.classList.add('open');
+                    render();
+                    return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', r), { tttGame: game }, { merge: true });
+                }).catch(function () {});
+            });
+        }
+    } catch (e) {}
 })();
