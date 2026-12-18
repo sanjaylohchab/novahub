@@ -357,6 +357,16 @@
             $('nsv-name').innerText = (st.name || 'Status') + (st.songName ? '  🎵 ' + st.songName : '');
             var body = $('nsv-body');
             body.innerHTML = '';
+            if (st.mediaUrl && st.type === 'video') {
+                var vid = document.createElement('video');
+                vid.src = st.mediaUrl;
+                vid.controls = true;
+                vid.autoplay = true;
+                vid.playsInline = true;
+                vid.style.cssText = 'max-width:100%;max-height:62vh;border-radius:18px;';
+                body.appendChild(vid);
+                vid.play().catch(function () {});
+            }
             if (st.mediaUrl && st.type === 'image') {
                 var img = document.createElement('img');
                 img.src = st.mediaUrl;
@@ -410,6 +420,33 @@
               .catch(function () { alert('⚠️ Status failed, try again'); });
         }
 
+        function addVideoStatus() {
+            var inp = document.createElement('input');
+            inp.type = 'file';
+            inp.accept = 'video/*';
+            inp.onchange = function () {
+                var file = inp.files && inp.files[0];
+                if (!file) return;
+                if (file.size > 8 * 1024 * 1024) { alert('⚠️ Video too big. Please choose a video under 8 MB.'); return; }
+                var caption = prompt('Caption for video status (can leave empty)') || '';
+                var rd = new FileReader();
+                rd.onload = function () {
+                    import('./chat-shared.js').then(function (mod) {
+                        return mod.addDoc(mod.collection(mod.db, 'novahub_stories'), {
+                            uid: localStorage.getItem('nova_uid') || '',
+                            accountCode: myCode2(), name: myName(),
+                            type: 'video', mediaUrl: rd.result, text: caption,
+                            songName: '', songUrl: '',
+                            createdAtMs: Date.now(), views: [],
+                            timestamp: mod.serverTimestamp()
+                        });
+                    }).then(function () { loadStatusRow(); alert('✅ Video status posted!'); })
+                      .catch(function () { alert('⚠️ Video status failed'); });
+                };
+                rd.readAsDataURL(file);
+            };
+            inp.click();
+        }
         function loadStatusRow() {
             row.innerHTML = '';
             var mine = document.createElement('button');
@@ -424,10 +461,10 @@
                         var mineDocs = [];
                         snap.forEach(function (d) {
                             var data = d.data();
-                            if (data.accountCode === myCode2() && data.createdAtMs >= cutoff) mineDocs.push({ id: d.id, data: data });
+                            if ((data.accountCode === myCode2() || data.name === myName() || (data.uid && data.uid === localStorage.getItem('nova_uid'))) && data.createdAtMs >= cutoff) mineDocs.push({ id: d.id, data: data });
                         });
                         if (!mineDocs.length) { addStatus(); return; }
-                        var choice = prompt('You have ' + mineDocs.length + ' status. Type:\n1 = View my status\n2 = Delete my status\n3 = Add new status');
+                        var choice = prompt('You have ' + mineDocs.length + ' status. Type:\n1 = View my status\n2 = Delete my status\n3 = Add new status\n4 = Add video from phone');
                         if (choice === '1') openStatus(mineDocs[0].data);
                         else if (choice === '2') {
                             if (!confirm('Delete your status?')) return;
@@ -438,6 +475,7 @@
                                 loadStatusRow();
                             }).catch(function () { alert('⚠️ Could not delete, try again'); });
                         } else if (choice === '3') addStatus();
+                        else if (choice === '4') addVideoStatus();
                     });
                 }).catch(function () { addStatus(); });
             });

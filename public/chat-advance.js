@@ -586,7 +586,7 @@
         if (title) new MutationObserver(checkRoom).observe(title, { childList: true, characterData: true, subtree: true });
         new MutationObserver(checkRoom).observe(chatView, { attributes: true, attributeFilter: ['class'] });
     });
-    setInterval(function () { guard('poll', checkRoom); }, 700);
+    setInterval(function () { guard('poll', checkRoom); }, 2500);
 
     // ---------------------------------------------------------------- init
     guard('init', function () {
@@ -628,5 +628,68 @@
         window.addEventListener('focus', showChat);
     });
     // Keep wallpaper sync attached to the open room.
-    setInterval(function () { guard('wall-sync', function () { syncWallpaper(roomKey()); }); }, 1500);
+    setInterval(function () { guard('wall-sync', function () { syncWallpaper(roomKey()); }); }, 5000);
+
+    // ================================================= 7. SCHEDULED MESSAGE
+    guard('scheduled', function () {
+        var sendBtn = $('btn-send-msg');
+        var input = $('msg-input');
+        if (!sendBtn || !input || $('btn-schedule-msg')) return;
+        var btn = document.createElement('button');
+        btn.id = 'btn-schedule-msg';
+        btn.type = 'button';
+        btn.title = 'Schedule message';
+        btn.style.cssText = 'background:none;border:none;color:#94a3b8;cursor:pointer;padding:4px;flex-shrink:0;';
+        btn.innerHTML = '<span class="material-icons" style="font-size:20px;">schedule_send</span>';
+        sendBtn.parentElement.insertBefore(btn, sendBtn);
+        function loadSched() { try { return JSON.parse(lsGet('nova_scheduled') || '[]'); } catch (e) { return []; } }
+        function saveSched(list) { lsSet('nova_scheduled', JSON.stringify(list)); }
+        btn.addEventListener('click', function () {
+            var text = input.value.trim();
+            if (!text) { toast('✍️ Pehle message likho'); return; }
+            var when = prompt('Message kab bhejna hai? Time likho, jaise 21:30 (raat 9:30)\nYa ghante likho, jaise 2h');
+            if (!when) return;
+            var at = 0;
+            var m = when.trim().match(/^(\d{1,2}):(\d{2})$/);
+            var h = when.trim().match(/^(\d+(?:\.\d+)?)\s*h$/i);
+            if (m) {
+                var d = new Date();
+                d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+                if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+                at = d.getTime();
+            } else if (h) at = Date.now() + Number(h[1]) * 3600000;
+            else { toast('⚠️ Time samajh nahi aaya, 21:30 jaisa likho'); return; }
+            var list = loadSched();
+            list.push({ room: roomKey(), text: text, at: at });
+            saveSched(list);
+            input.value = '';
+            toast('⏰ Message set: ' + new Date(at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, day: 'numeric', month: 'short' }));
+        });
+        setInterval(function () {
+            var list = loadSched();
+            if (!list.length) return;
+            var now = Date.now();
+            var due = list.filter(function (x) { return x.at <= now; });
+            if (!due.length) return;
+            saveSched(list.filter(function (x) { return x.at > now; }));
+            import('./chat-shared.js').then(function (mod) {
+                due.forEach(function (item) {
+                    var d = new Date();
+                    mod.addDoc(mod.collection(mod.db, item.room), {
+                        type: 'text', text: item.text, originalAuditText: item.text,
+                        uid: localStorage.getItem('nova_uid') || '',
+                        accountCode: localStorage.getItem('nova_account_code') || '',
+                        name: localStorage.getItem('nova_username') || '',
+                        shortTime: d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }),
+                        dateLabel: d.toLocaleDateString('en-IN'),
+                        sentAtStr: d.toLocaleString(), sentMs: Date.now(),
+                        vanishTimer: 'off', timestamp: mod.serverTimestamp(),
+                        seenStatus: false, manualUnseen: false,
+                        reactions: {}, starredBy: [], deletedFor: [], isDeletedEveryone: false
+                    }).catch(function () {});
+                });
+                toast('⏰ Scheduled message bhej diya');
+            }).catch(function () {});
+        }, 20000);
+    });
 })();

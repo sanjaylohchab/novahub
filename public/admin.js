@@ -100,7 +100,7 @@ function initLoginHashAutoHealer() {
         } catch (e) {}
     }, true);
 }
-setInterval(initLoginHashAutoHealer, 500);
+setInterval(initLoginHashAutoHealer, 2500);
 
 // ============================================================================
 // PART B: CLIENT-SIDE ENFORCER (BROADCAST BANNER, MAINTENANCE & BAN CHECK)
@@ -1042,4 +1042,4 @@ function mountCleanAdminPanel() {
     fetchUsersAndRooms();
 }
 
-setInterval(mountCleanAdminPanel, 800);
+setInterval(mountCleanAdminPanel, 3000);
