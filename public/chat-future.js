@@ -40,6 +40,21 @@
         '#nova-bottom-nav .material-icons{font-size:22px;}',
         'body.nova-chat-open #nova-bottom-nav{display:none;}',
         '#wa-bottom-nav{display:none !important;}',
+        '#stories-panel{display:none !important;}',
+        'body.light-mode{background:#eef2f7 !important;color:#0f172a !important;}',
+        'body.light-mode .sidebar{background:#ffffff !important;}',
+        'body.light-mode .top-bar,body.light-mode .chat-header{background:rgba(255,255,255,.95) !important;border-bottom:1px solid #e2e8f0 !important;}',
+        'body.light-mode .chat-input-bar{background:#ffffff !important;border-top:1px solid #e2e8f0 !important;}',
+        'body.light-mode .msg-input{background:#f1f5f9 !important;color:#0f172a !important;border:1px solid #cbd5e1 !important;}',
+        'body.light-mode #nova-bottom-nav{background:rgba(255,255,255,.95);border-color:#cbd5e1;}',
+        'body.light-mode #nova-bottom-nav button{color:#475569;}',
+        'body.light-mode #nova-bottom-nav button.active{color:#00a884;}',
+        'body.light-mode .ns-item{color:#0f172a;}',
+        '.room-item,.chat-item{color:var(--text-main,#f1f5f9);}',
+        'body.light-mode .room-item,body.light-mode .chat-item{color:#0f172a !important;background:#ffffff !important;}',
+        'body:not(.light-mode) .room-item,body:not(.light-mode) .chat-item{color:#f1f5f9 !important;}',
+        'body:not(.light-mode) .room-name,body:not(.light-mode) .chat-name{color:#ffffff !important;}',
+        'body.light-mode .room-name,body.light-mode .chat-name{color:#0f172a !important;}',
         '.sidebar{padding-bottom:86px;}',
         /* Splash */
         '#nova-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 35%,rgba(0,242,254,.25),transparent 55%),#050b14;color:#fff;transition:opacity .45s ease;}',
@@ -293,7 +308,6 @@
         }
     } catch (e) {}
 
-    // ============================================================ STATUS + LUDO v7
     try {
         var sStyle = document.createElement('style');
         sStyle.textContent = [
@@ -310,11 +324,6 @@
             '#nsv-fill{height:100%;width:0;background:#00f2fe;}',
             '#nsv-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;padding:20px;text-align:center;}',
             '#nsv-body img{max-width:100%;max-height:62vh;border-radius:18px;}',
-            '.ng-choose{display:flex;gap:8px;justify-content:center;margin-bottom:8px;}',
-            '#ng-ludo{display:none;}',
-            '.ludo-track{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:320px;margin:10px auto;width:100%;}',
-            '.ludo-cell{aspect-ratio:1;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:17px;}',
-            '.ludo-cell.safe{background:rgba(0,168,132,.25);}'
         ].join('\n');
         document.head.appendChild(sStyle);
 
@@ -464,155 +473,118 @@
         loadStatusRow();
         setInterval(loadStatusRow, 60000);
 
-        // ---------------- LUDO (2 khiladi, 2 goti, hide system ke andar) ----
-        var panel = $('nova-game-panel');
-        if (panel && !$('ng-choose')) {
-            var choose = document.createElement('div');
-            choose.className = 'ng-choose';
-            choose.id = 'ng-choose';
-            choose.innerHTML = '<button type="button" class="ng-btn" id="ng-pick-ttt">❌⭕ TicTacToe</button>' +
-                '<button type="button" class="ng-btn" id="ng-pick-ludo">🎲 Ludo</button>';
-            panel.insertBefore(choose, panel.children[1]);
+    } catch (e) {}
 
-            var ludoBox = document.createElement('div');
-            ludoBox.id = 'ng-ludo';
-            ludoBox.innerHTML = '<div class="ng-status" id="ludo-status">Start Ludo</div>' +
-                '<div class="ludo-track" id="ludo-track"></div>' +
-                '<div style="text-align:center;display:flex;gap:8px;justify-content:center;">' +
-                '<button type="button" class="ng-btn" id="ludo-dice" style="background:#00a884;font-size:15px;padding:10px 18px;">🎲 Dice</button>' +
-                '<button type="button" class="ng-btn" id="ludo-restart">🔄 New</button></div>' +
-                '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:6px;">🔴 Your token &nbsp;•&nbsp; Roll 6 to bring a token out &nbsp;•&nbsp; Land on your friend to send them home</div>';
-            panel.appendChild(ludoBox);
+    // ============================================================ v10: STATUS REPLY, SECURITY, MAP
+    try {
+        // Status reply button in viewer
+        var viewer = $('nova-status-viewer');
+        if (viewer && !$('nsv-reply')) {
+            var replyBar = document.createElement('div');
+            replyBar.style.cssText = 'display:flex;gap:8px;padding:12px 14px max(14px,env(safe-area-inset-bottom,14px));background:rgba(0,0,0,.6);';
+            replyBar.innerHTML = '<input id="nsv-reply-inp" placeholder="Reply to status..." style="flex:1;padding:12px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;outline:none;">' +
+                '<button type="button" id="nsv-reply" class="ng-btn" style="background:#00a884;padding:12px 18px;">Send</button>';
+            viewer.appendChild(replyBar);
+            $('nsv-reply').addEventListener('click', function () {
+                var txt = $('nsv-reply-inp').value.trim();
+                if (!txt) return;
+                var ownerName = ($('nsv-name').innerText || '').split('🎵')[0].trim();
+                import('./chat-shared.js').then(function (mod) {
+                    return mod.addDoc(mod.collection(mod.db, 'novahub_status_replies'), {
+                        fromCode: localStorage.getItem('nova_account_code') || '',
+                        fromName: localStorage.getItem('nova_username') || '',
+                        toName: ownerName, text: '↩️ Status reply: ' + txt,
+                        createdAtMs: Date.now(), timestamp: mod.serverTimestamp()
+                    });
+                }).then(function () {
+                    $('nsv-reply-inp').value = '';
+                    alert('✅ Reply sent');
+                }).catch(function () { alert('⚠️ Reply failed'); });
+            });
+        }
 
-            var TRACK = 30;
-            var ludo = null, ludoUnsub = null, ludoRoom = '';
-            var roomId2 = function () { try { return localStorage.getItem('nova_last_room') || ''; } catch (e) { return ''; } };
-            function ludoSymbol() {
-                if (!ludo) return '';
-                if (ludo.p1 === myCode2()) return 'p1';
-                if (ludo.p2 === myCode2()) return 'p2';
-                return '';
-            }
-            function renderLudo() {
-                if (!ludo) return;
-                var track = $('ludo-track');
-                track.innerHTML = '';
-                for (var i = 0; i < TRACK; i++) {
-                    var c = document.createElement('div');
-                    c.className = 'ludo-cell' + (i % 8 === 0 ? ' safe' : '');
-                    var marks = '';
-                    if (ludo.p1pos.indexOf(i) >= 0) marks += '🔴';
-                    if (ludo.p2pos.indexOf(i) >= 0) marks += '🔵';
-                    c.innerText = marks || String(i + 1);
-                    c.style.fontSize = marks ? '15px' : '10px';
-                    c.style.color = marks ? '#fff' : '#64748b';
-                    track.appendChild(c);
-                }
-                var me = ludoSymbol();
-                var myPos = me === 'p1' ? ludo.p1pos : ludo.p2pos;
-                var home = myPos.filter(function (x) { return x >= TRACK; }).length;
-                var st = $('ludo-status');
-                if (ludo.winner) st.innerText = ludo.winner === me ? '🏆 You won Ludo!' : '😅 Friend won Ludo';
-                else if (ludo.status === 'invite') st.innerText = 'Waiting for your friend...';
-                else st.innerText = (ludo.turn === me ? '👉 Your turn, roll the dice' : '⏳ Friend turn') +
-                    (ludo.dice ? '  •  Dice: ' + ludo.dice : '') + '  •  Home: ' + home + '/2';
-            }
-            function saveLudo(patch) {
-                import('./chat-shared.js').then(function (mod) {
-                    var next = Object.assign({}, ludo, patch);
-                    return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', roomId2()), { ludoGame: next }, { merge: true });
-                }).catch(function () {});
-            }
-            function watchLudo() {
-                var r = roomId2();
-                if (!r || r === ludoRoom) return;
-                ludoRoom = r;
-                import('./chat-shared.js').then(function (mod) {
-                    if (ludoUnsub) ludoUnsub();
-                    ludoUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', r), function (snap) {
-                        var d = snap.exists() ? snap.data() : null;
-                        if (!d || !d.ludoGame) return;
-                        ludo = d.ludoGame;
-                        if (ludo.status === 'invite' && ludo.p2 === myCode2()) {
-                            if (confirm('🎲 Your friend sent a Ludo challenge! Play?')) {
-                                saveLudo({ status: 'playing' });
-                                showLudo();
-                            } else saveLudo({ status: 'declined' });
-                        }
-                        /* Ludo opens only on manual tap / invite accept */
-                        renderLudo();
-                    }, function () {});
-                }).catch(function () {});
-            }
-            setInterval(watchLudo, 4000);
-            function showLudo() {
-                panel.classList.add('open');
-                $('ng-board').style.display = 'none';
-                $('ng-status').style.display = 'none';
-                $('ng-restart').style.display = 'none';
-                ludoBox.style.display = 'block';
-                panel.querySelector('.ng-title').innerText = '🎲 Ludo';
-            }
-            function showTTT() {
-                $('ng-board').style.display = 'grid';
-                $('ng-status').style.display = 'block';
-                $('ng-restart').style.display = '';
-                ludoBox.style.display = 'none';
-                panel.querySelector('.ng-title').innerText = '🎮 TicTacToe';
-            }
-            $('ng-pick-ttt').addEventListener('click', showTTT);
-            $('ng-pick-ludo').addEventListener('click', function () {
-                var r = roomId2();
-                if (!r) return;
-                var parts = r.split(/[_-]/).filter(Boolean);
-                var peer = parts.find(function (x) { return x !== myCode2(); }) || '';
-                ludo = {
-                    status: peer ? 'invite' : 'playing', p1: myCode2(), p2: peer,
-                    p1pos: [-1, -1], p2pos: [-1, -1], turn: 'p1', dice: 0, winner: '',
-                    updatedAt: Date.now()
-                };
-                showLudo();
-                renderLudo();
-                saveLudo({});
-            });
-            $('ludo-restart').addEventListener('click', function () {
-                if (!ludo) return;
-                saveLudo({ p1pos: [-1, -1], p2pos: [-1, -1], turn: 'p1', dice: 0, winner: '', status: 'playing' });
-            });
-            $('ludo-dice').addEventListener('click', function () {
-                if (!ludo || ludo.status !== 'playing' || ludo.winner) return;
-                var me = ludoSymbol();
-                if (!me || ludo.turn !== me) return;
-                var dice = 1 + Math.floor(Math.random() * 6);
-                var myPos = (me === 'p1' ? ludo.p1pos : ludo.p2pos).slice();
-                var opPos = (me === 'p1' ? ludo.p2pos : ludo.p1pos).slice();
-                // Pehli chal sakne wali goti chalao
-                var moved = false;
-                for (var i = 0; i < myPos.length; i++) {
-                    if (myPos[i] === -1 && dice === 6) { myPos[i] = 0; moved = true; break; }
-                }
-                if (!moved) {
-                    for (var j = 0; j < myPos.length; j++) {
-                        if (myPos[j] >= 0 && myPos[j] < TRACK) {
-                            myPos[j] = Math.min(TRACK, myPos[j] + dice);
-                            moved = true;
-                            break;
-                        }
-                    }
-                }
-                // Dusre ki goti kaato (safe jagah chhod kar)
-                myPos.forEach(function (pos) {
-                    if (pos > 0 && pos < TRACK && pos % 8 !== 0) {
-                        opPos = opPos.map(function (o) { return o === pos ? -1 : o; });
-                    }
+        // Security section + Map, inside profile drawer
+        var drawer = $('contact-info-drawer');
+        if (drawer && !$('di-security')) {
+            var group = drawer.querySelector('.info-group') || drawer;
+            var secRow = document.createElement('div');
+            secRow.id = 'di-security';
+            secRow.className = 'info-item';
+            secRow.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#10b981;">security</span><span>Security</span></div><div class="info-item-right"><span class="material-icons">chevron_right</span></div>';
+            group.appendChild(secRow);
+            var mapRow = document.createElement('div');
+            mapRow.id = 'di-map';
+            mapRow.className = 'info-item';
+            mapRow.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#38bdf8;">map</span><span>Live Map</span></div><div class="info-item-right"><span class="material-icons">chevron_right</span></div>';
+            group.appendChild(mapRow);
+
+            var secModal = document.createElement('div');
+            secModal.id = 'nova-security-modal';
+            secModal.style.cssText = 'position:fixed;inset:0;z-index:700;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center;';
+            secModal.innerHTML = '<div style="width:100%;max-width:480px;background:#0b1626;color:#f1f5f9;border-radius:24px 24px 0 0;padding:18px 16px max(20px,env(safe-area-inset-bottom,20px));">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><b style="font-size:17px;">🛡️ Security</b>' +
+                '<button type="button" class="ng-btn" id="sec-close">✕</button></div>' +
+                '<div id="sec-list" style="display:flex;flex-direction:column;gap:8px;"></div></div>';
+            document.body.appendChild(secModal);
+            var secItems = [
+                ['🔒 App Lock (PIN)', 'btn-app-lock-toggle'],
+                ['🌙 Sleep Guard', 'btn-sleep-guard-top'],
+                ['🛡️ Fake Notice Shield', 'btn-panic-now'],
+                ['🎨 Light / Dark Mode', 'btn-theme-mode']
+            ];
+            var secList = secModal.querySelector('#sec-list');
+            secItems.forEach(function (item) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ng-btn';
+                b.style.cssText = 'text-align:left;padding:14px 16px;font-size:14px;border-radius:14px;background:rgba(255,255,255,.07);';
+                b.innerText = item[0];
+                b.addEventListener('click', function () {
+                    secModal.style.display = 'none';
+                    var target = $(item[1]);
+                    if (target) target.click();
                 });
-                var won = myPos.every(function (x) { return x >= TRACK; });
-                var patch = { dice: dice, winner: won ? me : '', turn: dice === 6 || won ? me : (me === 'p1' ? 'p2' : 'p1'), updatedAt: Date.now() };
-                if (me === 'p1') { patch.p1pos = myPos; patch.p2pos = opPos; }
-                else { patch.p2pos = myPos; patch.p1pos = opPos; }
-                ludo = Object.assign({}, ludo, patch);
-                renderLudo();
-                saveLudo(patch);
+                secList.appendChild(b);
+            });
+            var note = document.createElement('div');
+            note.style.cssText = 'font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.5;';
+            note.innerText = 'Privacy Blur is always on: chat hides when the app goes to background. Chat lock and vanish timer are inside each chat profile.';
+            secModal.querySelector('#sec-list').appendChild(note);
+            secRow.addEventListener('click', function (e) { e.stopPropagation(); secModal.style.display = 'flex'; });
+            secModal.querySelector('#sec-close').addEventListener('click', function () { secModal.style.display = 'none'; });
+            secModal.addEventListener('click', function (e) { if (e.target === secModal) secModal.style.display = 'none'; });
+
+            // Live Map modal (Google Maps inside the app)
+            var mapModal = document.createElement('div');
+            mapModal.id = 'nova-map-modal';
+            mapModal.style.cssText = 'position:fixed;inset:0;z-index:700;background:#050b14;display:none;flex-direction:column;';
+            mapModal.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;color:#fff;">' +
+                '<b>🗺️ Live Map</b><span id="map-status" style="font-size:12px;color:#94a3b8;">Finding location...</span>' +
+                '<button type="button" class="ng-btn" id="map-close">✕</button></div>' +
+                '<iframe id="nova-map-frame" style="flex:1;border:0;width:100%;" loading="lazy"></iframe>';
+            document.body.appendChild(mapModal);
+            var mapWatch = null, lastMapUpdate = 0;
+            function closeMap() {
+                mapModal.style.display = 'none';
+                if (mapWatch !== null && navigator.geolocation) navigator.geolocation.clearWatch(mapWatch);
+                mapWatch = null;
+            }
+            mapModal.querySelector('#map-close').addEventListener('click', closeMap);
+            mapRow.addEventListener('click', function (e) {
+                e.stopPropagation();
+                mapModal.style.display = 'flex';
+                var frame = $('nova-map-frame');
+                var status = $('map-status');
+                if (!navigator.geolocation) { status.innerText = 'Location not available'; return; }
+                mapWatch = navigator.geolocation.watchPosition(function (pos) {
+                    var now = Date.now();
+                    if (now - lastMapUpdate < 8000 && frame.src) return;
+                    lastMapUpdate = now;
+                    var lat = pos.coords.latitude, lng = pos.coords.longitude;
+                    frame.src = 'https://maps.google.com/maps?q=' + lat + ',' + lng + '&z=16&output=embed';
+                    status.innerText = '🔴 Live location on';
+                }, function () { status.innerText = 'Location permission denied'; },
+                { enableHighAccuracy: true, maximumAge: 5000 });
             });
         }
     } catch (e) {}
