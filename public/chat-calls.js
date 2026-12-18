@@ -116,9 +116,58 @@ function subscribeRemoteIce(roomId, callId, subcolName) {
     });
 }
 
+
+// Portrait camera (no zoom/crop feel) + clear voice audio
+function mediaConstraints(isVideo) {
+    return {
+        video: isVideo ? {
+            facingMode: 'user',
+            width: { ideal: 720 },
+            height: { ideal: 1280 },
+            aspectRatio: { ideal: 0.5625 },
+            frameRate: { ideal: 30, max: 30 }
+        } : false,
+        audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            sampleRate: { ideal: 48000 },
+            channelCount: { ideal: 1 }
+        }
+    };
+}
+
+// Prefer Opus and give voice/video enough bitrate for clear quality
+function tuneSenders(peer) {
+    peer.getSenders().forEach(sender => {
+        try {
+            const params = sender.getParameters();
+            if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+            if (sender.track?.kind === 'audio') {
+                params.encodings[0].maxBitrate = 64000;
+                params.encodings[0].priority = 'high';
+            } else if (sender.track?.kind === 'video') {
+                params.encodings[0].maxBitrate = 1200000;
+                params.encodings[0].maxFramerate = 30;
+            }
+            sender.setParameters(params).catch(() => {});
+        } catch (e) {}
+    });
+    try {
+        peer.getTransceivers().forEach(tr => {
+            if (tr.sender.track?.kind !== 'audio' || !tr.setCodecPreferences) return;
+            const codecs = RTCRtpReceiver.getCapabilities('audio')?.codecs || [];
+            const opus = codecs.filter(c => /opus/i.test(c.mimeType));
+            const rest = codecs.filter(c => !/opus/i.test(c.mimeType));
+            if (opus.length) tr.setCodecPreferences([...opus, ...rest]);
+        });
+    } catch (e) {}
+}
+
 function createPeerConnection(roomId, callId, isVideo, localSubcolName) {
     const peer = new RTCPeerConnection(RTC_CONFIG);
     localStream.getTracks().forEach(t => peer.addTrack(t, localStream));
+    tuneSenders(peer);
 
     const remoteVid = $('remote-vid');
     const remoteAud = $('remote-aud');
@@ -159,6 +208,7 @@ function createPeerConnection(roomId, callId, isVideo, localSubcolName) {
             if ($('call-status-txt')) $('call-status-txt').innerText = "Connecting...";
         } else if (st === 'disconnected') {
             if ($('call-status-txt')) $('call-status-txt').innerText = "Reconnecting...";
+            try { peer.restartIce(); } catch (e) {}
         } else if (st === 'failed') {
             if ($('call-status-txt')) $('call-status-txt').innerText = "Network Failed";
             setTimeout(() => cleanupCall(true), 1800);
@@ -214,10 +264,7 @@ export async function startCall(isVideo) {
     syncSpk();
 
     try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-            video: isVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false,
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-        });
+        localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints(isVideo));
         if (isVideo && $('local-vid')) $('local-vid').srcObject = localStream;
     } catch (err) {
         showQuickToast("⚠️ Mic/Camera permission needed!");
@@ -284,10 +331,7 @@ export function listenToCalls(roomId) {
                     isLoud = d.isVideo;
                     syncSpk();
                     try {
-                        localStream = await navigator.mediaDevices.getUserMedia({
-                            video: d.isVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false,
-                            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-                        });
+                        localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints(d.isVideo));
                         if (d.isVideo && $('local-vid')) $('local-vid').srcObject = localStream;
                     } catch (err) {
                         showQuickToast("⚠️ Mic/Camera permission needed!");
