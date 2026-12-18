@@ -255,7 +255,7 @@ function buildMessageBodyHTML(roomId, id, m, isMe, encKey) {
         if (m.type === 'audio') {
             return `<audio src="${m.mediaUrl}" controls preload="metadata" style="width:195px; height:34px;" onclick="event.stopPropagation()"></audio>`;
         }
-        return `<img src="${m.mediaUrl}" loading="lazy" class="msg-media">`;
+        return `<img src="${m.mediaUrl}" loading="lazy" class="msg-media" data-full-src="${m.mediaUrl}" alt="Photo" style="cursor:zoom-in;">`;
     }
     return `<span>${escapeHtml(decryptText(m.text, encKey))}</span>`;
 }
@@ -374,6 +374,7 @@ function listenToMessages(roomId) {
                     e.stopPropagation();
                     const fresh = state.cachedMessages[id] || m;
                     if (fresh.isViewOnce && (!fresh.viewedBy || !fresh.viewedBy.includes(state.myUid))) openViewOnceModal(id, fresh);
+                    else if (fresh.type === 'image' && e.target.closest('img.msg-media')) openPhotoViewer(fresh);
                     else openContextMenu(e, id, fresh);
                 });
 
@@ -410,6 +411,67 @@ function listenToMessages(roomId) {
             if (isInitialLoad || (addedNewNode && wasNearBottom)) box.scrollTop = box.scrollHeight;
         }
         isInitialLoad = false;
+    });
+}
+
+
+// Full-screen photo viewer: tap photo to open, pinch / double-tap to zoom
+function openPhotoViewer(m) {
+    document.getElementById('nova-photo-viewer')?.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'nova-photo-viewer';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.96);display:flex;flex-direction:column;';
+    wrap.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;color:#fff;">
+            <div style="flex:1;min-width:0;">
+                <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.name || 'Photo')}</div>
+                <div style="font-size:11px;color:#cbd5e1;">${escapeHtml(m.dateLabel || '')} ${escapeHtml(m.shortTime || '')}</div>
+            </div>
+            <a href="${m.mediaUrl}" download target="_blank" rel="noopener" style="color:#fff;text-decoration:none;font-size:22px;padding:6px;" title="Download">⬇</a>
+            <button type="button" id="npv-close" style="background:none;border:none;color:#fff;font-size:26px;padding:6px;cursor:pointer;">✕</button>
+        </div>
+        <div id="npv-stage" style="flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;">
+            <img id="npv-img" src="${m.mediaUrl}" alt="Photo" style="max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;user-select:none;-webkit-user-drag:none;">
+        </div>`;
+    document.body.appendChild(wrap);
+    const img = wrap.querySelector('#npv-img');
+    const stage = wrap.querySelector('#npv-stage');
+    let scale = 1, tx = 0, ty = 0, startDist = 0, startScale = 1, lastTap = 0, panStart = null;
+    const apply = () => { img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`; };
+    const reset = () => { scale = 1; tx = 0; ty = 0; apply(); };
+    wrap.querySelector('#npv-close').addEventListener('click', () => wrap.remove());
+    stage.addEventListener('click', (e) => { if (e.target === stage && scale === 1) wrap.remove(); });
+    stage.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+            startDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            startScale = scale;
+        } else if (e.touches.length === 1) {
+            const now = Date.now();
+            if (now - lastTap < 300) { scale = scale > 1 ? 1 : 2.5; if (scale === 1) { tx = 0; ty = 0; } apply(); }
+            lastTap = now;
+            panStart = { x: e.touches[0].clientX - tx, y: e.touches[0].clientY - ty };
+        }
+    }, { passive: true });
+    stage.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && startDist > 0) {
+            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            scale = Math.min(5, Math.max(1, startScale * d / startDist));
+            if (scale === 1) { tx = 0; ty = 0; }
+            apply();
+        } else if (e.touches.length === 1 && scale > 1 && panStart) {
+            tx = e.touches[0].clientX - panStart.x;
+            ty = e.touches[0].clientY - panStart.y;
+            apply();
+        }
+    }, { passive: true });
+    stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        scale = Math.min(5, Math.max(1, scale + (e.deltaY < 0 ? 0.2 : -0.2)));
+        if (scale === 1) { tx = 0; ty = 0; }
+        apply();
+    }, { passive: false });
+    document.addEventListener('keydown', function esc(e) {
+        if (e.key === 'Escape') { wrap.remove(); document.removeEventListener('keydown', esc); }
     });
 }
 
