@@ -407,7 +407,31 @@
             mine.type = 'button';
             mine.className = 'ns-item';
             mine.innerHTML = '<span class="ns-ring seen"><span class="ns-face">➕</span></span><span>My Status</span>';
-            mine.addEventListener('click', addStatus);
+            mine.addEventListener('click', function () {
+                import('./chat-shared.js').then(function (mod) {
+                    var q = mod.query(mod.collection(mod.db, 'novahub_stories'), mod.orderBy('createdAtMs', 'desc'), mod.limit(40));
+                    return mod.getDocs(q).then(function (snap) {
+                        var cutoff = Date.now() - 24 * 3600 * 1000;
+                        var mineDocs = [];
+                        snap.forEach(function (d) {
+                            var data = d.data();
+                            if (data.accountCode === myCode2() && data.createdAtMs >= cutoff) mineDocs.push({ id: d.id, data: data });
+                        });
+                        if (!mineDocs.length) { addStatus(); return; }
+                        var choice = prompt('You have ' + mineDocs.length + ' status. Type:\n1 = View my status\n2 = Delete my status\n3 = Add new status');
+                        if (choice === '1') openStatus(mineDocs[0].data);
+                        else if (choice === '2') {
+                            if (!confirm('Delete your status?')) return;
+                            Promise.all(mineDocs.map(function (m) {
+                                return mod.deleteDoc(mod.doc(mod.db, 'novahub_stories', m.id));
+                            })).then(function () {
+                                alert('🗑️ Status deleted');
+                                loadStatusRow();
+                            }).catch(function () { alert('⚠️ Could not delete, try again'); });
+                        } else if (choice === '3') addStatus();
+                    });
+                }).catch(function () { addStatus(); });
+            });
             row.appendChild(mine);
             import('./chat-shared.js').then(function (mod) {
                 var q = mod.query(mod.collection(mod.db, 'novahub_stories'), mod.orderBy('createdAtMs', 'desc'), mod.limit(40));
