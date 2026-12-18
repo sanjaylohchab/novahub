@@ -1,0 +1,568 @@
+// ============================================================================
+// NOVAMESSENGER ADVANCE MODULE v2 (chat-advance.js)
+// Client-only extras on top of v1: Pin message, Chat wallpaper (personal),
+// Voice-note speed, Draft save/restore, Scroll-to-bottom new-message count.
+// - No backend / Firestore changes. Everything is saved in localStorage.
+// - Loaded as a separate plain script: if this file fails, chat still works.
+// - Per-chat key = localStorage 'nova_last_room', which chat-core's
+//   selectRoom() sets to state.currentRoom every time a chat is opened.
+// ============================================================================
+(function () {
+    'use strict';
+    if (window.__novaAdvanceV2) return;
+    window.__novaAdvanceV2 = true;
+
+    function $(id) { return document.getElementById(id); }
+    function roomKey() {
+        try { return localStorage.getItem('nova_last_room') || 'default'; }
+        catch (e) { return 'default'; }
+    }
+    function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+    function guard(name, fn) {
+        try { fn(); } catch (e) { try { console.warn('[nova-advance]', name, e); } catch (x) {} }
+    }
+
+    var msgsBox = $('msgs-container');
+    var chatView = $('chat-view');
+    if (!msgsBox || !chatView) return; // not the chat page; do nothing
+
+    // ------------------------------------------------------------------ CSS
+    guard('css', function () {
+        if ($('nova-adv-styles')) return;
+        var st = document.createElement('style');
+        st.id = 'nova-adv-styles';
+        st.textContent = [
+            '#na-pin-banner{display:none;align-items:center;gap:8px;padding:7px 12px;background:rgba(0,168,132,.14);border-bottom:1px solid rgba(0,168,132,.45);cursor:pointer;flex-shrink:0;position:relative;z-index:41;font-size:12px;color:var(--text-main,#f1f5f9);}',
+            '#na-pin-banner.show{display:flex;animation:naSlideDown .18s ease-out;}',
+            '@keyframes naSlideDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}',
+            '#na-pin-banner .na-pin-ico{font-size:15px;flex-shrink:0;}',
+            '#na-pin-banner .na-pin-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+            '#na-pin-banner .na-pin-txt b{color:#00c9a7;font-size:10.5px;display:block;letter-spacing:.4px;}',
+            '#na-pin-unpin{background:rgba(255,255,255,.1);border:none;color:inherit;width:26px;height:26px;border-radius:50%;cursor:pointer;flex-shrink:0;font-size:13px;line-height:1;}',
+            '.msg-wrap.na-flash .msg-bubble{animation:naFlash 1.5s ease-out;}',
+            '@keyframes naFlash{0%,55%{outline:2px solid #00c9a7;box-shadow:0 0 16px rgba(0,201,167,.75)}100%{outline:2px solid transparent;box-shadow:none}}',
+            '.na-pin-badge{position:absolute;top:-9px;right:6px;font-size:11px;background:var(--bg-nav,#131e31);border:1px solid rgba(0,201,167,.6);border-radius:999px;padding:0 5px;line-height:16px;z-index:3;pointer-events:none;}',
+            '.msg-wrap.me .na-pin-badge{right:auto;left:6px;}',
+            '.na-vn-speed{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:26px;margin:2px 0 2px 6px;padding:0 8px;border-radius:999px;border:1px solid rgba(0,201,167,.55);background:rgba(0,168,132,.16);color:#00c9a7;font-size:11.5px;font-weight:800;cursor:pointer;vertical-align:middle;touch-action:manipulation;}',
+            '.na-vn-speed:active{transform:scale(.93);}',
+            '#na-wall-modal{position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:9997;display:none;align-items:flex-end;justify-content:center;}',
+            '#na-wall-modal.open{display:flex;}',
+            '.na-wall-sheet{width:100%;max-width:480px;background:rgba(15,23,34,.97);border-top:1px solid rgba(255,255,255,.14);border-radius:24px 24px 0 0;padding:16px 14px max(18px,env(safe-area-inset-bottom,18px));color:#f8fafc;animation:naSlideUp .2s ease-out;}',
+            'body.light-mode .na-wall-sheet{background:#fff;color:#0f172a;}',
+            '@keyframes naSlideUp{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}',
+            '.na-wall-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px;}',
+            '.na-wall-opt{border:2px solid rgba(128,128,128,.35);border-radius:14px;height:74px;cursor:pointer;color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:flex-end;padding:6px;text-align:left;text-shadow:0 1px 3px rgba(0,0,0,.8);transition:transform .13s ease,border-color .13s;}',
+            '.na-wall-opt:active{transform:scale(.95);}',
+            '.na-wall-opt.active{border-color:#00c9a7;box-shadow:0 0 0 2px rgba(0,201,167,.35);}',
+            '#na-scroll-down{position:absolute;right:14px;bottom:72px;z-index:38;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.15);background:rgba(15,23,34,.88);color:#e2e8f0;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4);}',
+            '#na-scroll-down.show{display:flex;}',
+            '.na-new-badge{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#00a884;color:#fff;font-size:10.5px;font-weight:800;display:none;align-items:center;justify-content:center;border:2px solid rgba(15,23,34,.9);pointer-events:none;}',
+            '.na-new-badge.show{display:flex;animation:naPop .18s ease-out;}',
+            '@keyframes naPop{from{transform:scale(.4)}to{transform:scale(1)}}',
+            '#na-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(8px);background:rgba(15,23,34,.95);color:#f1f5f9;border:1px solid rgba(0,201,167,.55);padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:600;z-index:9999;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;}',
+            '#na-toast.show{opacity:1;transform:translateX(-50%);}'
+        ].join('\n');
+        document.head.appendChild(st);
+    });
+
+    var toastTimer = null;
+    function toast(txt) {
+        guard('toast', function () {
+            var t = $('na-toast');
+            if (!t) { t = document.createElement('div'); t.id = 'na-toast'; document.body.appendChild(t); }
+            t.textContent = txt;
+            t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+        });
+    }
+
+    function distFromBottom() {
+        return msgsBox.scrollHeight - msgsBox.scrollTop - msgsBox.clientHeight;
+    }
+    function chatIsOpen() { return chatView.classList.contains('open'); }
+
+    // ============================================================ 1. PIN ====
+    var lastMenuMsg = null; // {id, text, sender} captured when a bubble is tapped
+
+    function getPin(room) {
+        try {
+            var raw = lsGet('nova_adv_pin_' + room);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+
+    function msgTextOf(wrap) {
+        var body = wrap.querySelector('.msg-body');
+        if (body) {
+            if (body.querySelector('audio')) return '🎙️ Voice Note';
+            if (body.querySelector('img.msg-media')) return '📷 Photo';
+            if (body.querySelector('video')) return '🎥 Video';
+            var txt = (body.textContent || '').replace(/\s+/g, ' ').trim();
+            if (txt) return txt.slice(0, 160);
+        }
+        return 'Message';
+    }
+
+    // Remember which message the existing context menu was opened for.
+    // Capture phase runs before chat-core's bubble click handler opens it.
+    msgsBox.addEventListener('click', function (e) {
+        guard('pin-capture', function () {
+            if (e.target.closest('.na-vn-speed') || e.target.closest('audio') ||
+                e.target.closest('a') || e.target.closest('button')) return;
+            var wrap = e.target.closest('.msg-wrap[data-msg-id]');
+            if (!wrap) return;
+            var senderEl = wrap.querySelector('.msg-sender');
+            lastMenuMsg = {
+                id: wrap.getAttribute('data-msg-id'),
+                text: msgTextOf(wrap),
+                sender: senderEl ? (senderEl.textContent || '').trim() : ''
+            };
+            refreshPinMenuLabel();
+        });
+    }, true);
+
+    var pinBanner = null, pinBannerTxt = null;
+    guard('pin-banner-build', function () {
+        pinBanner = document.createElement('div');
+        pinBanner.id = 'na-pin-banner';
+        pinBanner.title = 'Pinned message par jao';
+        var ico = document.createElement('span');
+        ico.className = 'na-pin-ico'; ico.textContent = '📌';
+        pinBannerTxt = document.createElement('div');
+        pinBannerTxt.className = 'na-pin-txt';
+        var unpinBtn = document.createElement('button');
+        unpinBtn.id = 'na-pin-unpin'; unpinBtn.type = 'button';
+        unpinBtn.title = 'Unpin karo'; unpinBtn.textContent = '✕';
+        unpinBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            lsDel('nova_adv_pin_' + roomKey());
+            refreshPinUI();
+            toast('📌 Pin hata diya');
+        });
+        pinBanner.appendChild(ico);
+        pinBanner.appendChild(pinBannerTxt);
+        pinBanner.appendChild(unpinBtn);
+        pinBanner.addEventListener('click', function () {
+            guard('pin-jump', function () {
+                var pin = getPin(roomKey());
+                if (!pin) return;
+                var el = msgsBox.querySelector('.msg-wrap[data-msg-id="' + CSS.escape(pin.id) + '"]');
+                if (!el) { toast('📌 Pinned message purana hai, abhi load nahi hua'); return; }
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.remove('na-flash');
+                void el.offsetWidth; // restart animation
+                el.classList.add('na-flash');
+                setTimeout(function () { el.classList.remove('na-flash'); }, 1600);
+            });
+        });
+        chatView.insertBefore(pinBanner, msgsBox);
+    });
+
+    var pinMenuItem = null, pinMenuLabel = null;
+    function refreshPinMenuLabel() {
+        if (!pinMenuLabel) return;
+        var pin = getPin(roomKey());
+        var isPinned = !!(pin && lastMenuMsg && pin.id === lastMenuMsg.id);
+        pinMenuLabel.textContent = isPinned ? 'Unpin Message' : 'Pin Message';
+    }
+    guard('pin-menu-build', function () {
+        var menu = $('ctx-menu');
+        if (!menu || $('cm-pin')) return;
+        pinMenuItem = document.createElement('div');
+        pinMenuItem.className = 'ctx-item';
+        pinMenuItem.id = 'cm-pin';
+        var ico = document.createElement('span');
+        ico.className = 'material-icons';
+        ico.style.fontSize = '18px'; ico.style.color = '#00c9a7';
+        ico.textContent = 'push_pin';
+        pinMenuLabel = document.createElement('span');
+        pinMenuLabel.textContent = 'Pin Message';
+        pinMenuItem.appendChild(ico);
+        pinMenuItem.appendChild(pinMenuLabel);
+        var anchor = $('cm-del');
+        if (anchor && anchor.parentElement === menu) menu.insertBefore(pinMenuItem, anchor);
+        else menu.appendChild(pinMenuItem);
+        pinMenuItem.addEventListener('click', function (e) {
+            e.stopPropagation();
+            guard('pin-toggle', function () {
+                var overlay = $('msg-overlay');
+                if (overlay) overlay.classList.remove('is-open');
+                if (!lastMenuMsg) return;
+                var room = roomKey();
+                var pin = getPin(room);
+                if (pin && pin.id === lastMenuMsg.id) {
+                    lsDel('nova_adv_pin_' + room);
+                    toast('📌 Pin hata diya');
+                } else {
+                    lsSet('nova_adv_pin_' + room, JSON.stringify({
+                        id: lastMenuMsg.id, text: lastMenuMsg.text,
+                        sender: lastMenuMsg.sender || '', ts: Date.now()
+                    }));
+                    toast('📌 Message pin ho gaya');
+                }
+                refreshPinUI();
+            });
+        });
+    });
+
+    function refreshPinUI() {
+        guard('pin-refresh', function () {
+            var pin = getPin(roomKey());
+            if (pinBanner && pinBannerTxt) {
+                if (pin && pin.text) {
+                    pinBannerTxt.textContent = '';
+                    var b = document.createElement('b');
+                    b.textContent = 'PINNED' + (pin.sender ? ' • ' + pin.sender : '');
+                    pinBannerTxt.appendChild(b);
+                    pinBannerTxt.appendChild(document.createTextNode(pin.text));
+                    pinBanner.classList.add('show');
+                } else {
+                    pinBanner.classList.remove('show');
+                }
+            }
+            refreshPinBadges(pin);
+            refreshPinMenuLabel();
+        });
+    }
+
+    function refreshPinBadges(pin) {
+        if (pin === undefined) pin = getPin(roomKey());
+        msgsBox.querySelectorAll('.msg-wrap[data-msg-id]').forEach(function (wrap) {
+            var isPinned = !!(pin && wrap.getAttribute('data-msg-id') === pin.id);
+            var badge = wrap.querySelector(':scope > .na-pin-badge');
+            if (isPinned && !badge) {
+                badge = document.createElement('span');
+                badge.className = 'na-pin-badge';
+                badge.textContent = '📌';
+                wrap.appendChild(badge);
+            } else if (!isPinned && badge) {
+                badge.remove();
+            }
+        });
+    }
+
+    // ====================================================== 2. WALLPAPER ====
+    // Personal wallpaper on #msgs-container only. The existing synced Chat
+    // Themes paint #chat-view, so the two never fight: "Default" clears this
+    // layer and the theme shows through exactly as before.
+    var WALLPAPERS = [
+        { id: 'default', name: 'Default', css: '', size: '', color: '' },
+        { id: 'dots', name: 'Dots', css: 'radial-gradient(rgba(255,255,255,.13) 1.2px, transparent 1.3px)', size: '20px 20px', color: '#0a1220' },
+        { id: 'midnight', name: 'Midnight', css: 'linear-gradient(160deg,#0b1026 0%,#131a3a 55%,#0a0f1e 100%)', size: '', color: '#0b1026' },
+        { id: 'emerald', name: 'Emerald', css: 'radial-gradient(circle at 85% 10%,rgba(16,185,129,.28),transparent 52%),linear-gradient(165deg,#04130f,#06392b)', size: '', color: '#04130f' },
+        { id: 'ocean', name: 'Ocean', css: 'radial-gradient(circle at 50% 100%,rgba(14,165,233,.30),transparent 58%),linear-gradient(180deg,#04131c,#0a2e44)', size: '', color: '#04131c' },
+        { id: 'rose', name: 'Rose', css: 'radial-gradient(circle at 15% 15%,rgba(236,72,153,.26),transparent 50%),linear-gradient(160deg,#1a0912,#33091d)', size: '', color: '#1a0912' },
+        { id: 'carbon', name: 'Carbon', css: 'repeating-linear-gradient(45deg,rgba(255,255,255,.045) 0 10px,transparent 10px 20px),repeating-linear-gradient(-45deg,rgba(255,255,255,.045) 0 10px,transparent 10px 20px)', size: '', color: '#0c0f14' },
+        { id: 'sand', name: 'Sand Light', css: 'radial-gradient(rgba(120,90,40,.16) 1.2px,transparent 1.3px),linear-gradient(180deg,#f3ead8,#e9dcc0)', size: '22px 22px,auto', color: '#efe4cb' }
+    ];
+    function wallpaperOf(room) {
+        var id = lsGet('nova_adv_wall_' + room) || 'default';
+        for (var i = 0; i < WALLPAPERS.length; i++) if (WALLPAPERS[i].id === id) return WALLPAPERS[i];
+        return WALLPAPERS[0];
+    }
+    function applyWallpaper() {
+        guard('wall-apply', function () {
+            var w = wallpaperOf(roomKey());
+            msgsBox.style.backgroundImage = w.css || '';
+            msgsBox.style.backgroundSize = w.size || '';
+            msgsBox.style.backgroundColor = w.color || '';
+            document.querySelectorAll('.na-wall-opt').forEach(function (el) {
+                el.classList.toggle('active', el.getAttribute('data-wall-id') === w.id);
+            });
+        });
+    }
+    guard('wall-build', function () {
+        // Header button, just before the voice-call button.
+        var voiceBtn = $('btn-voice-call');
+        if (voiceBtn && !$('btn-na-wallpaper')) {
+            var btn = document.createElement('button');
+            btn.className = 'icon-btn';
+            btn.id = 'btn-na-wallpaper';
+            btn.type = 'button';
+            btn.title = 'Chat Wallpaper';
+            var ico = document.createElement('span');
+            ico.className = 'material-icons';
+            ico.style.fontSize = '19px'; ico.style.color = '#c084fc';
+            ico.textContent = 'wallpaper';
+            btn.appendChild(ico);
+            voiceBtn.parentElement.insertBefore(btn, voiceBtn);
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                applyWallpaper();
+                var m = $('na-wall-modal');
+                if (m) m.classList.add('open');
+            });
+        }
+        // Picker sheet
+        if ($('na-wall-modal')) return;
+        var modal = document.createElement('div');
+        modal.id = 'na-wall-modal';
+        var sheet = document.createElement('div');
+        sheet.className = 'na-wall-sheet';
+        var head = document.createElement('div');
+        head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;';
+        var titleWrap = document.createElement('div');
+        var title = document.createElement('div');
+        title.style.cssText = 'font-size:16px;font-weight:800;';
+        title.textContent = '🖼️ Chat Wallpaper';
+        var sub = document.createElement('div');
+        sub.style.cssText = 'font-size:11.5px;color:#94a3b8;margin-top:2px;';
+        sub.textContent = 'Sirf is phone par lagega, har chat ke liye alag. Chat Theme se alag hai.';
+        titleWrap.appendChild(title); titleWrap.appendChild(sub);
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button'; closeBtn.textContent = '✕';
+        closeBtn.style.cssText = 'width:32px;height:32px;border-radius:50%;border:none;background:rgba(128,128,128,.25);color:inherit;font-size:15px;cursor:pointer;flex-shrink:0;';
+        closeBtn.addEventListener('click', function () { modal.classList.remove('open'); });
+        head.appendChild(titleWrap); head.appendChild(closeBtn);
+        sheet.appendChild(head);
+        var grid = document.createElement('div');
+        grid.className = 'na-wall-grid';
+        WALLPAPERS.forEach(function (w) {
+            var opt = document.createElement('button');
+            opt.type = 'button';
+            opt.className = 'na-wall-opt';
+            opt.setAttribute('data-wall-id', w.id);
+            opt.style.backgroundImage = w.css || 'linear-gradient(160deg,#1e293b,#0d1522)';
+            opt.style.backgroundSize = w.size || '';
+            opt.style.backgroundColor = w.color || '#0d1522';
+            opt.textContent = w.name;
+            opt.addEventListener('click', function () {
+                if (w.id === 'default') lsDel('nova_adv_wall_' + roomKey());
+                else lsSet('nova_adv_wall_' + roomKey(), w.id);
+                applyWallpaper();
+                modal.classList.remove('open');
+                toast('🖼️ Wallpaper: ' + w.name);
+            });
+            grid.appendChild(opt);
+        });
+        sheet.appendChild(grid);
+        modal.appendChild(sheet);
+        modal.addEventListener('click', function (e) {
+            if (e.target === modal) modal.classList.remove('open');
+        });
+        document.body.appendChild(modal);
+    });
+
+    // ============================================== 3. VOICE-NOTE SPEED ====
+    var SPEEDS = [1, 1.5, 2];
+    function savedSpeed() {
+        var v = parseFloat(lsGet('nova_adv_vn_speed') || '1');
+        return SPEEDS.indexOf(v) > -1 ? v : 1;
+    }
+    function speedLabel(v) { return (v === 1 ? '1×' : v + '×'); }
+    function decorateAudio() {
+        msgsBox.querySelectorAll('.msg-body audio').forEach(function (audio) {
+            var next = audio.nextElementSibling;
+            if (next && next.classList.contains('na-vn-speed')) return;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'na-vn-speed';
+            btn.title = 'Voice note speed';
+            var cur = savedSpeed();
+            btn.textContent = speedLabel(cur);
+            try { audio.playbackRate = cur; } catch (e) {}
+            audio.addEventListener('play', function () {
+                try { audio.playbackRate = parseFloat(btn.getAttribute('data-speed') || '1'); } catch (e) {}
+            });
+            btn.setAttribute('data-speed', String(cur));
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation(); e.preventDefault();
+                var now = parseFloat(btn.getAttribute('data-speed') || '1');
+                var idx = SPEEDS.indexOf(now);
+                var nxt = SPEEDS[(idx + 1) % SPEEDS.length];
+                btn.setAttribute('data-speed', String(nxt));
+                btn.textContent = speedLabel(nxt);
+                try { audio.playbackRate = nxt; } catch (err) {}
+                lsSet('nova_adv_vn_speed', String(nxt));
+            });
+            if (audio.parentNode) audio.parentNode.insertBefore(btn, audio.nextSibling);
+        });
+        // Cheap speed polish: async image decoding (lazy loading already set)
+        msgsBox.querySelectorAll('img.msg-media:not([decoding])').forEach(function (img) {
+            img.setAttribute('decoding', 'async');
+            if (!img.getAttribute('loading')) img.setAttribute('loading', 'lazy');
+        });
+    }
+
+    // ========================================================= 4. DRAFT ====
+    // Premium UI swaps #msg-input <input> for a <textarea id="msg-input">,
+    // so always look the composer up fresh and re-attach when it changes.
+    var composerEl = null;
+    var draftSaveTimer = null;
+    function isEditing() {
+        var t = $('reply-title');
+        var bar = $('reply-bar');
+        return !!(bar && bar.style.display !== 'none' && t && /editing/i.test(t.textContent || ''));
+    }
+    function saveDraft(room) {
+        if (!composerEl) return;
+        if (isEditing()) return; // don't save an edit-in-progress as a draft
+        var v = composerEl.value || '';
+        if (v.trim()) lsSet('nova_adv_draft_' + room, v);
+        else lsDel('nova_adv_draft_' + room);
+    }
+    function restoreDraft(room, onlyIfEmpty) {
+        guard('draft-restore', function () {
+            ensureComposer();
+            if (!composerEl) return;
+            if (onlyIfEmpty && (composerEl.value || '').trim()) return;
+            var draft = lsGet('nova_adv_draft_' + room) || '';
+            if (composerEl.value === draft) return;
+            composerEl.value = draft;
+            if (composerEl.tagName === 'TEXTAREA') {
+                composerEl.style.height = 'auto';
+                if (draft) composerEl.style.height = Math.min(105, composerEl.scrollHeight) + 'px';
+            }
+        });
+    }
+    function ensureComposer() {
+        var el = $('msg-input');
+        if (!el || el === composerEl) return;
+        composerEl = el;
+        if (el.dataset.naDraftReady) return;
+        el.dataset.naDraftReady = '1';
+        el.addEventListener('input', function () {
+            clearTimeout(draftSaveTimer);
+            draftSaveTimer = setTimeout(function () { saveDraft(roomKey()); }, 250);
+        });
+    }
+    // Clear the saved draft once a send actually empties the composer.
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('#btn-send-msg') && !e.target.closest('#prem-action-btn')) return;
+        var room = roomKey();
+        setTimeout(function () {
+            guard('draft-clear', function () {
+                ensureComposer();
+                if (composerEl && !(composerEl.value || '').trim()) lsDel('nova_adv_draft_' + room);
+            });
+        }, 120);
+    }, true);
+
+    // ==================================== 5. SCROLL-TO-BOTTOM + COUNT =====
+    // Premium UI already has #prem-scroll-down; we add the new-message count
+    // badge to it instead of showing a second button. If premium UI never
+    // loads, we create our own button with the same behaviour.
+    var knownMsgIds = new Set();
+    var countingReady = false;
+    var newMsgCount = 0;
+    var scrollBtn = null, scrollBadge = null, ownScrollBtn = false;
+    var moduleStartMs = Date.now();
+
+    function ensureScrollBtn() {
+        guard('scroll-btn', function () {
+            var prem = $('prem-scroll-down');
+            if (prem) {
+                if (ownScrollBtn && scrollBtn && scrollBtn !== prem) scrollBtn.remove();
+                ownScrollBtn = false;
+                if (scrollBtn !== prem) { scrollBtn = prem; scrollBadge = null; }
+            } else if (!scrollBtn || !document.body.contains(scrollBtn)) {
+                if (Date.now() - moduleStartMs < 2500) return; // give premium UI a chance
+                scrollBtn = document.createElement('button');
+                scrollBtn.id = 'na-scroll-down';
+                scrollBtn.type = 'button';
+                scrollBtn.title = 'Neeche jao';
+                var ico = document.createElement('span');
+                ico.className = 'material-icons';
+                ico.style.fontSize = '20px';
+                ico.textContent = 'keyboard_arrow_down';
+                scrollBtn.appendChild(ico);
+                scrollBtn.addEventListener('click', function () {
+                    msgsBox.scrollTo({ top: msgsBox.scrollHeight, behavior: 'smooth' });
+                });
+                chatView.appendChild(scrollBtn);
+                ownScrollBtn = true;
+                scrollBadge = null;
+            }
+            if (scrollBtn && !scrollBadge) {
+                scrollBadge = document.createElement('span');
+                scrollBadge.className = 'na-new-badge';
+                scrollBtn.appendChild(scrollBadge);
+                scrollBtn.addEventListener('click', function () { setNewCount(0); });
+            }
+            updateScrollUI();
+        });
+    }
+    function setNewCount(n) {
+        newMsgCount = n;
+        if (scrollBadge) {
+            scrollBadge.textContent = n > 99 ? '99+' : String(n);
+            scrollBadge.classList.toggle('show', n > 0);
+        }
+    }
+    function updateScrollUI() {
+        var dist = distFromBottom();
+        if (ownScrollBtn && scrollBtn) {
+            scrollBtn.classList.toggle('show', chatIsOpen() && dist > 220);
+        }
+        if (dist < 80 && newMsgCount) setNewCount(0);
+        if (!countingReady && chatIsOpen() && dist < 140 && knownMsgIds.size) countingReady = true;
+    }
+    msgsBox.addEventListener('scroll', function () { guard('scroll-ui', updateScrollUI); }, { passive: true });
+
+    function scanMessages() {
+        guard('scan', function () {
+            decorateAudio();
+            refreshPinBadges();
+            var scrolledUp = distFromBottom() > 220;
+            var fresh = 0;
+            msgsBox.querySelectorAll('.msg-wrap[data-msg-id]').forEach(function (wrap) {
+                var id = wrap.getAttribute('data-msg-id');
+                if (knownMsgIds.has(id)) return;
+                knownMsgIds.add(id);
+                if (countingReady && scrolledUp && chatIsOpen() && !wrap.classList.contains('me')) fresh++;
+            });
+            if (fresh) setNewCount(newMsgCount + fresh);
+            updateScrollUI();
+        });
+    }
+    var scanQueued = false;
+    function queueScan() {
+        if (scanQueued) return;
+        scanQueued = true;
+        requestAnimationFrame(function () { scanQueued = false; scanMessages(); });
+    }
+    guard('observer', function () {
+        new MutationObserver(queueScan).observe(msgsBox, { childList: true, subtree: true });
+    });
+
+    // ============================================== ROOM CHANGE WATCHING ====
+    var currentRoom = roomKey();
+    function onRoomChange(newRoom, first) {
+        guard('room-change', function () {
+            if (!first) saveDraft(currentRoom); // keep unsent text with its chat
+            currentRoom = newRoom;
+            knownMsgIds = new Set();
+            countingReady = false;
+            setNewCount(0);
+            lastMenuMsg = null;
+            refreshPinUI();
+            applyWallpaper();
+            restoreDraft(newRoom, first);
+            queueScan();
+        });
+    }
+    function checkRoom() {
+        ensureComposer();
+        ensureScrollBtn();
+        var r = roomKey();
+        if (r !== currentRoom) onRoomChange(r, false);
+    }
+    // Header title changes right after selectRoom() writes nova_last_room,
+    // so this reacts immediately; the interval is a safety net.
+    guard('room-observer', function () {
+        var title = $('active-room-title');
+        if (title) new MutationObserver(checkRoom).observe(title, { childList: true, characterData: true, subtree: true });
+        new MutationObserver(checkRoom).observe(chatView, { attributes: true, attributeFilter: ['class'] });
+    });
+    setInterval(function () { guard('poll', checkRoom); }, 700);
+
+    // ---------------------------------------------------------------- init
+    guard('init', function () {
+        ensureComposer();
+        onRoomChange(currentRoom, true);
+        scanMessages();
+    });
+})();
