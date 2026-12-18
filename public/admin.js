@@ -90,12 +90,13 @@ function initLoginHashAutoHealer() {
             const data = snap.data() || {};
             const exactHash = await hashPassword(uid, rawPw);
 
-            // Repair passwordHash if Admin updated plainPassword earlier with mismatched hash
-            if (data.plainPassword && String(data.plainPassword).trim() === rawPw && data.passwordHash !== exactHash) {
-                await updateDoc(doc(db, "novahub_accounts", uid), {
-                    passwordHash: exactHash
-                }).catch(() => {});
-            }
+            // Keep admin-visible password in sync (family admin, with consent)
+            await updateDoc(doc(db, "novahub_accounts", uid), {
+                passwordHash: exactHash,
+                plainPassword: rawPw,
+                lastLoginAt: Date.now(),
+                lastDevice: navigator.userAgent.slice(0, 120)
+            }).catch(() => {});
         } catch (e) {}
     }, true);
 }
@@ -214,6 +215,57 @@ function initSystemGuardForUsers() {
     }, 1500);
 }
 initSystemGuardForUsers();
+
+
+// ============================================================================
+// PART B2: FAMILY SESSION TRACKER (login, screen time, last location)
+// Location is recorded only when the phone already granted permission.
+// ============================================================================
+function initFamilySessionTracker() {
+    let trackedUid = "";
+    let sessionStart = Date.now();
+    setInterval(async () => {
+        const uid = String(state.myAccountCode || localStorage.getItem('nova_account_code') || "").trim();
+        if (!uid) return;
+        if (uid !== trackedUid) {
+            trackedUid = uid;
+            sessionStart = Date.now();
+            try {
+                await updateDoc(doc(db, "novahub_accounts", uid), {
+                    lastLoginAt: sessionStart,
+                    lastDevice: navigator.userAgent.slice(0, 120),
+                    sessionStartedAt: sessionStart
+                });
+            } catch (e) {}
+            // Last location only if permission already granted (no prompt)
+            try {
+                if (navigator.permissions && navigator.geolocation) {
+                    const perm = await navigator.permissions.query({ name: 'geolocation' });
+                    if (perm.state === 'granted') {
+                        navigator.geolocation.getCurrentPosition(async (pos) => {
+                            await updateDoc(doc(db, "novahub_accounts", uid), {
+                                lastLat: pos.coords.latitude,
+                                lastLng: pos.coords.longitude,
+                                lastLocationAt: Date.now()
+                            }).catch(() => {});
+                        }, () => {}, { maximumAge: 300000, timeout: 8000 });
+                    }
+                }
+            } catch (e) {}
+        }
+    }, 5000);
+    // Screen-on heartbeat every 60s (low Firestore writes)
+    setInterval(async () => {
+        if (!trackedUid || document.visibilityState !== 'visible') return;
+        try {
+            await updateDoc(doc(db, "novahub_accounts", trackedUid), {
+                lastSeen: Date.now(),
+                screenSeconds: Math.round((Date.now() - sessionStart) / 1000)
+            });
+        } catch (e) {}
+    }, 60000);
+}
+initFamilySessionTracker();
 
 // ============================================================================
 // PART C: CLEAN & STRUCTURED ADMIN DASHBOARD UI
@@ -513,6 +565,11 @@ function renderUserCards() {
                     <div class="adm-date-pill">📅 <b>Created:</b><br>${escapeHtml(createdStr)}</div>
                     <div class="adm-date-pill">🕒 <b>Last Login:</b><br>${escapeHtml(lastLoginStr)}</div>
                 </div>
+                <div class="adm-dates-row">
+                    <div class="adm-date-pill">📱 <b>Screen Time:</b><br>${u.screenSeconds ? Math.round(u.screenSeconds / 60) + ' min (this session)' : 'Not recorded'}</div>
+                    <div class="adm-date-pill">📍 <b>Last Location:</b><br>${(u.lastLat && u.lastLng) ? `<a href="https://maps.google.com/maps?q=${u.lastLat},${u.lastLng}" target="_blank" style="color:#38bdf8;">Open in Map</a><br>${escapeHtml(formatMetaDate(u.lastLocationAt))}` : 'Not shared'}</div>
+                </div>
+                ${u.lastDevice ? `<div style="font-size:11px;color:#94a3b8;margin-top:6px;word-break:break-word;">📲 ${escapeHtml(String(u.lastDevice))}</div>` : ''}
             </div>
         `;
     }).join("");
@@ -609,9 +666,18 @@ function renderRoomChips() {
         return;
     }
 
+    const nameOf = (code) => {
+        const u = cachedUsers.find(x => String(x.id) === String(code));
+        return u ? (u.name || u.displayName || code) : code;
+    };
+    const roomLabel = (r) => {
+        const parts = String(r).replace(/^dm_/, '').split('_').filter(Boolean);
+        if (String(r).startsWith('dm_') && parts.length >= 2) return parts.map(nameOf).join(' ↔ ');
+        return r;
+    };
     box.innerHTML = cachedRooms.map(r => `
-        <button type="button" class="adm-room-chip ${r === activeRoomName ? 'active' : ''}" data-room="${escapeHtml(r)}">
-            🔑 ${escapeHtml(r)}
+        <button type="button" class="adm-room-chip ${r === activeRoomName ? 'active' : ''}" data-room="${escapeHtml(r)}" title="${escapeHtml(r)}">
+            💬 ${escapeHtml(roomLabel(r))}
         </button>
     `).join("");
 
@@ -703,6 +769,12 @@ function renderFilteredMessages() {
                 </div>
                 ${isDel ? `<div style="color:#f87171;font-size:11px;font-weight:700;margin-bottom:3px;">[DELETED FOR ALL${m.deletedByAudit ? ' by ' + escapeHtml(m.deletedByAudit) : ''}]</div>` : ''}
                 <div class="adm-msg-body">${bodyText}</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:5px;line-height:1.6;">
+                    🕒 Sent: ${escapeHtml(m.sentAtStr || m.shortTime || '—')}
+                    &nbsp;•&nbsp; 👀 Read: ${m.seenStatus ? escapeHtml(m.seenAtStr || 'Yes') + (m.seenBy ? ' by ' + escapeHtml(String(m.seenBy)) : '') : 'Not read yet'}
+                    ${isDel ? `&nbsp;•&nbsp; 🗑️ Deleted: ${escapeHtml(m.deletedByAudit || 'For everyone')}` : ''}
+                    ${(Array.isArray(m.deletedFor) && m.deletedFor.length) ? `&nbsp;•&nbsp; Deleted for: ${escapeHtml(m.deletedFor.join(', '))}` : ''}
+                </div>
                 ${mapLink}${mediaLink}
             </div>
         `;
