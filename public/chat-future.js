@@ -292,4 +292,304 @@
             });
         }
     } catch (e) {}
+
+    // ============================================================ STATUS + LUDO v7
+    try {
+        var sStyle = document.createElement('style');
+        sStyle.textContent = [
+            '#nova-status-row{display:flex;gap:14px;padding:12px 14px 6px;overflow-x:auto;scrollbar-width:none;}',
+            '#nova-status-row::-webkit-scrollbar{display:none;}',
+            '.ns-item{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;cursor:pointer;color:#e2e8f0;font-size:11px;font-weight:700;flex-shrink:0;}',
+            '.ns-ring{width:58px;height:58px;border-radius:50%;padding:3px;background:conic-gradient(from 210deg,#00f2fe,#00a884,#a855f7,#00f2fe);display:flex;align-items:center;justify-content:center;box-shadow:0 0 16px rgba(0,242,254,.45);}',
+            '.ns-ring.seen{background:rgba(255,255,255,.18);box-shadow:none;}',
+            '.ns-face{width:100%;height:100%;border-radius:50%;background:#0f2233;border:2px solid #050b14;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#fff;overflow:hidden;background-size:cover;background-position:center;}',
+            '.ns-plus{position:relative;}',
+            '#nova-status-viewer{position:fixed;inset:0;z-index:600;background:#000;display:none;flex-direction:column;}',
+            '#nova-status-viewer.open{display:flex;}',
+            '#nsv-bar{height:3px;background:rgba(255,255,255,.25);margin:12px 12px 0;border-radius:99px;overflow:hidden;}',
+            '#nsv-fill{height:100%;width:0;background:#00f2fe;}',
+            '#nsv-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;padding:20px;text-align:center;}',
+            '#nsv-body img{max-width:100%;max-height:62vh;border-radius:18px;}',
+            '.ng-choose{display:flex;gap:8px;justify-content:center;margin-bottom:8px;}',
+            '#ng-ludo{display:none;}',
+            '.ludo-track{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:320px;margin:10px auto;width:100%;}',
+            '.ludo-cell{aspect-ratio:1;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:17px;}',
+            '.ludo-cell.safe{background:rgba(0,168,132,.25);}'
+        ].join('\n');
+        document.head.appendChild(sStyle);
+
+        var myName = function () { try { return localStorage.getItem('nova_username') || 'Main'; } catch (e) { return 'Main'; } };
+        var myCode2 = function () { try { return localStorage.getItem('nova_account_code') || ''; } catch (e) { return ''; } };
+
+        // Status row chat list ke upar
+        var row = document.createElement('div');
+        row.id = 'nova-status-row';
+        var sidebar = document.querySelector('.sidebar');
+        var chatList = $('chat-list');
+        if (sidebar && chatList) sidebar.insertBefore(row, chatList);
+        else if (sidebar) sidebar.appendChild(row);
+
+        var viewer = document.createElement('div');
+        viewer.id = 'nova-status-viewer';
+        viewer.innerHTML = '<div id="nsv-bar"><div id="nsv-fill"></div></div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;color:#fff;">' +
+            '<b id="nsv-name">Status</b><button type="button" class="ng-btn" id="nsv-close">✕</button></div>' +
+            '<div id="nsv-body"></div>';
+        document.body.appendChild(viewer);
+        var nsvTimer = null;
+        function closeViewer() {
+            viewer.classList.remove('open');
+            clearInterval(nsvTimer);
+            var a = viewer.querySelector('audio');
+            if (a) a.pause();
+        }
+        $('nsv-close').addEventListener('click', closeViewer);
+        function openStatus(st) {
+            $('nsv-name').innerText = (st.name || 'Status') + (st.songName ? '  🎵 ' + st.songName : '');
+            var body = $('nsv-body');
+            body.innerHTML = '';
+            if (st.mediaUrl && st.type === 'image') {
+                var img = document.createElement('img');
+                img.src = st.mediaUrl;
+                body.appendChild(img);
+            }
+            if (st.text) {
+                var t = document.createElement('div');
+                t.style.cssText = 'font-size:20px;font-weight:800;';
+                t.innerText = st.text;
+                body.appendChild(t);
+            }
+            if (st.songUrl) {
+                var au = document.createElement('audio');
+                au.src = st.songUrl;
+                au.controls = true;
+                au.autoplay = true;
+                body.appendChild(au);
+                au.play().catch(function () {});
+            }
+            viewer.classList.add('open');
+            try { localStorage.setItem('nova_status_seen_' + (st.accountCode || st.name), String(st.createdAtMs || Date.now())); } catch (e) {}
+            var fill = $('nsv-fill');
+            var start = Date.now();
+            clearInterval(nsvTimer);
+            nsvTimer = setInterval(function () {
+                var pct = Math.min(100, (Date.now() - start) / 150);
+                fill.style.width = pct + '%';
+                if (pct >= 100) closeViewer();
+            }, 100);
+        }
+
+        function addStatus() {
+            var text = prompt('Status mein kya likhna hai? (khaali chhod sakte ho)');
+            if (text === null) return;
+            var songName = prompt('Gaane ka naam? (na ho to khaali chhodo)');
+            if (songName === null) return;
+            var songUrl = '';
+            if (songName) {
+                songUrl = prompt('Gaane ka link (mp3 link) paste karo') || '';
+            }
+            import('./chat-shared.js').then(function (mod) {
+                return mod.addDoc(mod.collection(mod.db, 'novahub_stories'), {
+                    uid: localStorage.getItem('nova_uid') || '',
+                    accountCode: myCode2(), name: myName(),
+                    type: songUrl ? 'music' : 'text',
+                    text: text || '', songName: songName || '', songUrl: songUrl,
+                    mediaUrl: '', createdAtMs: Date.now(), views: [],
+                    timestamp: mod.serverTimestamp()
+                });
+            }).then(function () { loadStatusRow(); alert('✅ Status lag gaya!'); })
+              .catch(function () { alert('⚠️ Status nahi laga, dobara koshish karo'); });
+        }
+
+        function loadStatusRow() {
+            row.innerHTML = '';
+            var mine = document.createElement('button');
+            mine.type = 'button';
+            mine.className = 'ns-item';
+            mine.innerHTML = '<span class="ns-ring seen"><span class="ns-face">➕</span></span><span>Mera Status</span>';
+            mine.addEventListener('click', addStatus);
+            row.appendChild(mine);
+            import('./chat-shared.js').then(function (mod) {
+                var q = mod.query(mod.collection(mod.db, 'novahub_stories'), mod.orderBy('createdAtMs', 'desc'), mod.limit(40));
+                return mod.getDocs(q);
+            }).then(function (snap) {
+                var byUser = {};
+                var cutoff = Date.now() - 24 * 3600 * 1000;
+                snap.forEach(function (docSnap) {
+                    var d = docSnap.data();
+                    if (!d.createdAtMs || d.createdAtMs < cutoff) return;
+                    var key = d.accountCode || d.name;
+                    if (!byUser[key]) byUser[key] = d;
+                });
+                Object.keys(byUser).forEach(function (key) {
+                    var st = byUser[key];
+                    var seenAt = 0;
+                    try { seenAt = Number(localStorage.getItem('nova_status_seen_' + key) || 0); } catch (e) {}
+                    var seen = seenAt >= (st.createdAtMs || 0);
+                    var item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = 'ns-item';
+                    var initial = (st.name || '?').charAt(0).toUpperCase();
+                    item.innerHTML = '<span class="ns-ring' + (seen ? ' seen' : '') + '"><span class="ns-face">' +
+                        (st.songUrl ? '🎵' : initial) + '</span></span><span>' + (st.name || 'Status') + '</span>';
+                    item.addEventListener('click', function () { openStatus(st); loadStatusRow(); });
+                    row.appendChild(item);
+                });
+            }).catch(function () {});
+        }
+        loadStatusRow();
+        setInterval(loadStatusRow, 60000);
+
+        // ---------------- LUDO (2 khiladi, 2 goti, hide system ke andar) ----
+        var panel = $('nova-game-panel');
+        if (panel && !$('ng-choose')) {
+            var choose = document.createElement('div');
+            choose.className = 'ng-choose';
+            choose.id = 'ng-choose';
+            choose.innerHTML = '<button type="button" class="ng-btn" id="ng-pick-ttt">❌⭕ TicTacToe</button>' +
+                '<button type="button" class="ng-btn" id="ng-pick-ludo">🎲 Ludo</button>';
+            panel.insertBefore(choose, panel.children[1]);
+
+            var ludoBox = document.createElement('div');
+            ludoBox.id = 'ng-ludo';
+            ludoBox.innerHTML = '<div class="ng-status" id="ludo-status">Ludo shuru karo</div>' +
+                '<div class="ludo-track" id="ludo-track"></div>' +
+                '<div style="text-align:center;display:flex;gap:8px;justify-content:center;">' +
+                '<button type="button" class="ng-btn" id="ludo-dice" style="background:#00a884;font-size:15px;padding:10px 18px;">🎲 Dice</button>' +
+                '<button type="button" class="ng-btn" id="ludo-restart">🔄 Naya</button></div>' +
+                '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:6px;">🔴 Tum / dost ki goti &nbsp;•&nbsp; 6 aane par goti bahar &nbsp;•&nbsp; Dusre ki goti par pahuncho to wo ghar wapas</div>';
+            panel.appendChild(ludoBox);
+
+            var TRACK = 30;
+            var ludo = null, ludoUnsub = null, ludoRoom = '';
+            var roomId2 = function () { try { return localStorage.getItem('nova_last_room') || ''; } catch (e) { return ''; } };
+            function ludoSymbol() {
+                if (!ludo) return '';
+                if (ludo.p1 === myCode2()) return 'p1';
+                if (ludo.p2 === myCode2()) return 'p2';
+                return '';
+            }
+            function renderLudo() {
+                if (!ludo) return;
+                var track = $('ludo-track');
+                track.innerHTML = '';
+                for (var i = 0; i < TRACK; i++) {
+                    var c = document.createElement('div');
+                    c.className = 'ludo-cell' + (i % 8 === 0 ? ' safe' : '');
+                    var marks = '';
+                    if (ludo.p1pos.indexOf(i) >= 0) marks += '🔴';
+                    if (ludo.p2pos.indexOf(i) >= 0) marks += '🔵';
+                    c.innerText = marks || String(i + 1);
+                    c.style.fontSize = marks ? '15px' : '10px';
+                    c.style.color = marks ? '#fff' : '#64748b';
+                    track.appendChild(c);
+                }
+                var me = ludoSymbol();
+                var myPos = me === 'p1' ? ludo.p1pos : ludo.p2pos;
+                var home = myPos.filter(function (x) { return x >= TRACK; }).length;
+                var st = $('ludo-status');
+                if (ludo.winner) st.innerText = ludo.winner === me ? '🏆 Tum Ludo jeet gaye!' : '😅 Dost Ludo jeet gaya';
+                else if (ludo.status === 'invite') st.innerText = 'Dost ke jawab ka intezaar...';
+                else st.innerText = (ludo.turn === me ? '👉 Tumhari baari, dice dabao' : '⏳ Dost ki baari') +
+                    (ludo.dice ? '  •  Dice: ' + ludo.dice : '') + '  •  Ghar pahunche: ' + home + '/2';
+            }
+            function saveLudo(patch) {
+                import('./chat-shared.js').then(function (mod) {
+                    var next = Object.assign({}, ludo, patch);
+                    return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', roomId2()), { ludoGame: next }, { merge: true });
+                }).catch(function () {});
+            }
+            function watchLudo() {
+                var r = roomId2();
+                if (!r || r === ludoRoom) return;
+                ludoRoom = r;
+                import('./chat-shared.js').then(function (mod) {
+                    if (ludoUnsub) ludoUnsub();
+                    ludoUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', r), function (snap) {
+                        var d = snap.exists() ? snap.data() : null;
+                        if (!d || !d.ludoGame) return;
+                        ludo = d.ludoGame;
+                        if (ludo.status === 'invite' && ludo.p2 === myCode2()) {
+                            if (confirm('🎲 Dost ne Ludo challenge bheja hai! Kheloge?')) {
+                                saveLudo({ status: 'playing' });
+                                showLudo();
+                            } else saveLudo({ status: 'declined' });
+                        }
+                        if (ludo.status === 'playing' && ludoSymbol()) showLudo();
+                        renderLudo();
+                    }, function () {});
+                }).catch(function () {});
+            }
+            setInterval(watchLudo, 1500);
+            function showLudo() {
+                panel.classList.add('open');
+                $('ng-board').style.display = 'none';
+                $('ng-status').style.display = 'none';
+                $('ng-restart').style.display = 'none';
+                ludoBox.style.display = 'block';
+                panel.querySelector('.ng-title').innerText = '🎲 Ludo';
+            }
+            function showTTT() {
+                $('ng-board').style.display = 'grid';
+                $('ng-status').style.display = 'block';
+                $('ng-restart').style.display = '';
+                ludoBox.style.display = 'none';
+                panel.querySelector('.ng-title').innerText = '🎮 TicTacToe';
+            }
+            $('ng-pick-ttt').addEventListener('click', showTTT);
+            $('ng-pick-ludo').addEventListener('click', function () {
+                var r = roomId2();
+                if (!r) return;
+                var parts = r.split(/[_-]/).filter(Boolean);
+                var peer = parts.find(function (x) { return x !== myCode2(); }) || '';
+                ludo = {
+                    status: peer ? 'invite' : 'playing', p1: myCode2(), p2: peer,
+                    p1pos: [-1, -1], p2pos: [-1, -1], turn: 'p1', dice: 0, winner: '',
+                    updatedAt: Date.now()
+                };
+                showLudo();
+                renderLudo();
+                saveLudo({});
+            });
+            $('ludo-restart').addEventListener('click', function () {
+                if (!ludo) return;
+                saveLudo({ p1pos: [-1, -1], p2pos: [-1, -1], turn: 'p1', dice: 0, winner: '', status: 'playing' });
+            });
+            $('ludo-dice').addEventListener('click', function () {
+                if (!ludo || ludo.status !== 'playing' || ludo.winner) return;
+                var me = ludoSymbol();
+                if (!me || ludo.turn !== me) return;
+                var dice = 1 + Math.floor(Math.random() * 6);
+                var myPos = (me === 'p1' ? ludo.p1pos : ludo.p2pos).slice();
+                var opPos = (me === 'p1' ? ludo.p2pos : ludo.p1pos).slice();
+                // Pehli chal sakne wali goti chalao
+                var moved = false;
+                for (var i = 0; i < myPos.length; i++) {
+                    if (myPos[i] === -1 && dice === 6) { myPos[i] = 0; moved = true; break; }
+                }
+                if (!moved) {
+                    for (var j = 0; j < myPos.length; j++) {
+                        if (myPos[j] >= 0 && myPos[j] < TRACK) {
+                            myPos[j] = Math.min(TRACK, myPos[j] + dice);
+                            moved = true;
+                            break;
+                        }
+                    }
+                }
+                // Dusre ki goti kaato (safe jagah chhod kar)
+                myPos.forEach(function (pos) {
+                    if (pos > 0 && pos < TRACK && pos % 8 !== 0) {
+                        opPos = opPos.map(function (o) { return o === pos ? -1 : o; });
+                    }
+                });
+                var won = myPos.every(function (x) { return x >= TRACK; });
+                var patch = { dice: dice, winner: won ? me : '', turn: dice === 6 || won ? me : (me === 'p1' ? 'p2' : 'p1'), updatedAt: Date.now() };
+                if (me === 'p1') { patch.p1pos = myPos; patch.p2pos = opPos; }
+                else { patch.p2pos = myPos; patch.p1pos = opPos; }
+                ludo = Object.assign({}, ludo, patch);
+                renderLudo();
+                saveLudo(patch);
+            });
+        }
+    } catch (e) {}
 })();
