@@ -14,7 +14,7 @@
     st.textContent = [
         /* Glass + gradient futuristic theme */
         'body{background:radial-gradient(circle at 15% 0%,rgba(0,242,254,.14),transparent 45%),radial-gradient(circle at 90% 100%,rgba(168,85,247,.16),transparent 45%),#050b14 !important;}',
-        '.sidebar{background:rgba(10,18,32,.78) !important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);}',
+        '.sidebar{background:rgba(10,18,32,.78) !important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}',
         '.top-bar,.chat-header{background:rgba(10,18,32,.72) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,242,254,.16) !important;}',
         '.chat-input-bar{background:rgba(10,18,32,.78) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid rgba(0,242,254,.14) !important;}',
         '.msg-input{background:rgba(255,255,255,.07) !important;border:1px solid rgba(255,255,255,.12) !important;border-radius:999px !important;}',
@@ -136,17 +136,17 @@
             '<div class="ng-head"><div class="ng-title">🎮 TicTacToe</div>' +
             '<div style="display:flex;gap:6px;"><button type="button" class="ng-btn" id="ng-hide">🙈 Hide Chat</button>' +
             '<button type="button" class="ng-btn" id="ng-close">✕</button></div></div>' +
-            '<div class="ng-status" id="ng-status">Game shuru karo</div>' +
+            '<div class="ng-status" id="ng-status">Start a game</div>' +
             '<div class="ng-board" id="ng-board"></div>' +
-            '<div style="text-align:center;"><button type="button" class="ng-btn" id="ng-restart">🔄 Naya Game</button></div>';
+            '<div style="text-align:center;"><button type="button" class="ng-btn" id="ng-restart">🔄 New Game</button></div>';
         document.body.appendChild(panel);
 
         var invite = document.createElement('div');
         invite.id = 'nova-game-invite';
-        invite.innerHTML = '<div style="font-weight:900;margin-bottom:10px;">🎮 Dost ne TicTacToe challenge bheja hai!</div>' +
+        invite.innerHTML = '<div style="font-weight:900;margin-bottom:10px;">🎮 Your friend sent a TicTacToe challenge!</div>' +
             '<div style="display:flex;gap:8px;justify-content:center;">' +
-            '<button type="button" class="ng-btn" id="ng-accept" style="background:#00a884;">✅ Khelo</button>' +
-            '<button type="button" class="ng-btn" id="ng-decline">❌ Nahi</button></div>';
+            '<button type="button" class="ng-btn" id="ng-accept" style="background:#00a884;">✅ Play</button>' +
+            '<button type="button" class="ng-btn" id="ng-decline">❌ Decline</button></div>';
         document.body.appendChild(invite);
 
         var zone = document.createElement('div');
@@ -201,10 +201,10 @@
             });
             var w = winner(game.board);
             var st = $('ng-status');
-            if (game.status === 'invite') st.innerText = 'Dost ke jawab ka intezaar...';
-            else if (w === 'draw') st.innerText = '🤝 Draw ho gaya!';
-            else if (w) st.innerText = (w === mySymbol() ? '🏆 Tum jeet gaye!' : '😅 Dost jeet gaya');
-            else st.innerText = game.turn === mySymbol() ? '👉 Tumhari chaal (' + mySymbol() + ')' : '⏳ Dost ki chaal...';
+            if (game.status === 'invite') st.innerText = 'Waiting for your friend...';
+            else if (w === 'draw') st.innerText = '🤝 Draw!';
+            else if (w) st.innerText = (w === mySymbol() ? '🏆 You won!' : '😅 Friend won');
+            else st.innerText = game.turn === mySymbol() ? '👉 Your move (' + mySymbol() + ')' : '⏳ Friend move...';
         }
         function save(patch) {
             import('./chat-shared.js').then(function (mod) {
@@ -225,12 +225,12 @@
                     var mine = mySymbol();
                     if (game.status === 'invite' && game.p2 === myCode()) invite.classList.add('open');
                     else invite.classList.remove('open');
-                    if (game.status === 'playing' && mine) panel.classList.add('open');
+                    /* Game opens only when user taps the game button or accepts invite */
                     render();
                 }, function () {});
             }).catch(function () {});
         }
-        setInterval(watch, 1500);
+        setInterval(watch, 4000);
 
         boardEl.addEventListener('click', function (e) {
             var cell = e.target.closest('.ng-cell');
@@ -380,13 +380,13 @@
         }
 
         function addStatus() {
-            var text = prompt('Status mein kya likhna hai? (khaali chhod sakte ho)');
+            var text = prompt('Write your status (can leave empty)');
             if (text === null) return;
-            var songName = prompt('Gaane ka naam? (na ho to khaali chhodo)');
+            var songName = prompt('Song name? (leave empty if none)');
             if (songName === null) return;
             var songUrl = '';
             if (songName) {
-                songUrl = prompt('Gaane ka link (mp3 link) paste karo') || '';
+                songUrl = prompt('Paste the song link (mp3)') || '';
             }
             import('./chat-shared.js').then(function (mod) {
                 return mod.addDoc(mod.collection(mod.db, 'novahub_stories'), {
@@ -397,8 +397,8 @@
                     mediaUrl: '', createdAtMs: Date.now(), views: [],
                     timestamp: mod.serverTimestamp()
                 });
-            }).then(function () { loadStatusRow(); alert('✅ Status lag gaya!'); })
-              .catch(function () { alert('⚠️ Status nahi laga, dobara koshish karo'); });
+            }).then(function () { loadStatusRow(); alert('✅ Status posted!'); })
+              .catch(function () { alert('⚠️ Status failed, try again'); });
         }
 
         function loadStatusRow() {
@@ -406,7 +406,7 @@
             var mine = document.createElement('button');
             mine.type = 'button';
             mine.className = 'ns-item';
-            mine.innerHTML = '<span class="ns-ring seen"><span class="ns-face">➕</span></span><span>Mera Status</span>';
+            mine.innerHTML = '<span class="ns-ring seen"><span class="ns-face">➕</span></span><span>My Status</span>';
             mine.addEventListener('click', addStatus);
             row.appendChild(mine);
             import('./chat-shared.js').then(function (mod) {
@@ -452,12 +452,12 @@
 
             var ludoBox = document.createElement('div');
             ludoBox.id = 'ng-ludo';
-            ludoBox.innerHTML = '<div class="ng-status" id="ludo-status">Ludo shuru karo</div>' +
+            ludoBox.innerHTML = '<div class="ng-status" id="ludo-status">Start Ludo</div>' +
                 '<div class="ludo-track" id="ludo-track"></div>' +
                 '<div style="text-align:center;display:flex;gap:8px;justify-content:center;">' +
                 '<button type="button" class="ng-btn" id="ludo-dice" style="background:#00a884;font-size:15px;padding:10px 18px;">🎲 Dice</button>' +
-                '<button type="button" class="ng-btn" id="ludo-restart">🔄 Naya</button></div>' +
-                '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:6px;">🔴 Tum / dost ki goti &nbsp;•&nbsp; 6 aane par goti bahar &nbsp;•&nbsp; Dusre ki goti par pahuncho to wo ghar wapas</div>';
+                '<button type="button" class="ng-btn" id="ludo-restart">🔄 New</button></div>' +
+                '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:6px;">🔴 Your token &nbsp;•&nbsp; Roll 6 to bring a token out &nbsp;•&nbsp; Land on your friend to send them home</div>';
             panel.appendChild(ludoBox);
 
             var TRACK = 30;
@@ -488,10 +488,10 @@
                 var myPos = me === 'p1' ? ludo.p1pos : ludo.p2pos;
                 var home = myPos.filter(function (x) { return x >= TRACK; }).length;
                 var st = $('ludo-status');
-                if (ludo.winner) st.innerText = ludo.winner === me ? '🏆 Tum Ludo jeet gaye!' : '😅 Dost Ludo jeet gaya';
-                else if (ludo.status === 'invite') st.innerText = 'Dost ke jawab ka intezaar...';
-                else st.innerText = (ludo.turn === me ? '👉 Tumhari baari, dice dabao' : '⏳ Dost ki baari') +
-                    (ludo.dice ? '  •  Dice: ' + ludo.dice : '') + '  •  Ghar pahunche: ' + home + '/2';
+                if (ludo.winner) st.innerText = ludo.winner === me ? '🏆 You won Ludo!' : '😅 Friend won Ludo';
+                else if (ludo.status === 'invite') st.innerText = 'Waiting for your friend...';
+                else st.innerText = (ludo.turn === me ? '👉 Your turn, roll the dice' : '⏳ Friend turn') +
+                    (ludo.dice ? '  •  Dice: ' + ludo.dice : '') + '  •  Home: ' + home + '/2';
             }
             function saveLudo(patch) {
                 import('./chat-shared.js').then(function (mod) {
@@ -510,17 +510,17 @@
                         if (!d || !d.ludoGame) return;
                         ludo = d.ludoGame;
                         if (ludo.status === 'invite' && ludo.p2 === myCode2()) {
-                            if (confirm('🎲 Dost ne Ludo challenge bheja hai! Kheloge?')) {
+                            if (confirm('🎲 Your friend sent a Ludo challenge! Play?')) {
                                 saveLudo({ status: 'playing' });
                                 showLudo();
                             } else saveLudo({ status: 'declined' });
                         }
-                        if (ludo.status === 'playing' && ludoSymbol()) showLudo();
+                        /* Ludo opens only on manual tap / invite accept */
                         renderLudo();
                     }, function () {});
                 }).catch(function () {});
             }
-            setInterval(watchLudo, 1500);
+            setInterval(watchLudo, 4000);
             function showLudo() {
                 panel.classList.add('open');
                 $('ng-board').style.display = 'none';
