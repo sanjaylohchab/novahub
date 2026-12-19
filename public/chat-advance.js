@@ -302,7 +302,8 @@
             if (wallUnsub) wallUnsub();
             wallUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', room), function (snap) {
                 var d = snap.exists() ? snap.data() : null;
-                if (d && d.wallpaper) {
+                if (d && window.NovaLook) window.NovaLook.fromCloud(room, d);
+                else if (d && d.wallpaper) {
                     lsSet('nova_adv_wall_' + room, d.wallpaper);
                     applyWallpaper();
                 }
@@ -379,9 +380,8 @@
             opt.style.backgroundColor = w.color || '#0d1522';
             opt.textContent = w.name;
             opt.addEventListener('click', function () {
-                lsSet('nova_adv_wall_' + roomKey(), w.id);
-                pushWallpaper(roomKey(), w.id);
-                applyWallpaper();
+                if (window.NovaLook) window.NovaLook.setWallpaper(w.id);
+                else { lsSet('nova_adv_wall_' + roomKey(), w.id); pushWallpaper(roomKey(), w.id); applyWallpaper(); }
                 modal.classList.remove('open');
                 toast('🖼️ Wallpaper: ' + w.name);
             });
@@ -748,5 +748,95 @@
                 toast('⏰ Scheduled message bhej diya');
             }).catch(function () {});
         }, 20000);
+    });
+
+    // ================================================= 8. UNIFIED LOOK
+    // One rule: Theme = wallpaper + bubble together.
+    // Wallpaper = background only. Bubble = bubble only (colour + design).
+    guard('look', function () {
+        var DESIGNS = {
+            whatsapp: 'border-radius:12px 12px 2px 12px;',
+            round: 'border-radius:22px;',
+            square: 'border-radius:6px;',
+            glass: 'border-radius:18px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:.92;',
+            outline: 'border-radius:16px;background:transparent !important;border:2px solid currentColor;'
+        };
+        function lookKey(room) { return 'nova_look_' + room; }
+        function getLook(room) {
+            try { return JSON.parse(lsGet(lookKey(room)) || '{}'); } catch (e) { return {}; }
+        }
+        function saveLook(room, look) { lsSet(lookKey(room), JSON.stringify(look)); }
+        function bubbleStyleEl() {
+            var el = $('nova-look-bubble-style');
+            if (!el) { el = document.createElement('style'); el.id = 'nova-look-bubble-style'; document.head.appendChild(el); }
+            return el;
+        }
+        function applyLook() {
+            var room = roomKey();
+            var look = getLook(room);
+            // wallpaper part
+            if (look.wallpaper) lsSet('nova_adv_wall_' + room, look.wallpaper);
+            applyWallpaper();
+            // bubble part
+            var css = '';
+            if (look.bubbleColor && look.bubbleColor !== 'default') {
+                css += '#chat-view .msg-wrap.me .msg-bubble{background:' + look.bubbleColor + ' !important;color:#fff !important;}';
+            }
+            if (look.bubbleDesign && DESIGNS[look.bubbleDesign]) {
+                css += '#chat-view .msg-wrap.me .msg-bubble{' + DESIGNS[look.bubbleDesign] + '}';
+                css += '#chat-view .msg-wrap.other .msg-bubble{' + DESIGNS[look.bubbleDesign].replace('12px 12px 2px 12px', '12px 12px 12px 2px') + '}';
+            }
+            bubbleStyleEl().textContent = css;
+        }
+        function pushLook(room, look) {
+            import('./chat-shared.js').then(function (mod) {
+                return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', room), {
+                    wallpaper: look.wallpaper || 'default',
+                    lookBubbleColor: look.bubbleColor || 'default',
+                    lookBubbleDesign: look.bubbleDesign || 'whatsapp',
+                    lookUpdatedAt: Date.now()
+                }, { merge: true });
+            }).catch(function () {});
+        }
+        window.NovaLook = {
+            apply: applyLook,
+            setWallpaper: function (id) {
+                var room = roomKey();
+                var look = getLook(room);
+                look.wallpaper = id;
+                saveLook(room, look);
+                applyLook();
+                pushLook(room, look);
+            },
+            setBubble: function (color, design) {
+                var room = roomKey();
+                var look = getLook(room);
+                if (color) look.bubbleColor = color;
+                if (design) look.bubbleDesign = design;
+                saveLook(room, look);
+                applyLook();
+                pushLook(room, look);
+            },
+            setTheme: function (wallpaperId, bubbleColor) {
+                var room = roomKey();
+                var look = getLook(room);
+                look.wallpaper = wallpaperId;
+                look.bubbleColor = bubbleColor;
+                saveLook(room, look);
+                applyLook();
+                pushLook(room, look);
+            },
+            fromCloud: function (room, d) {
+                if (!d || (!d.wallpaper && !d.lookBubbleColor && !d.lookBubbleDesign)) return;
+                var look = getLook(room);
+                if (d.wallpaper) look.wallpaper = d.wallpaper;
+                if (d.lookBubbleColor) look.bubbleColor = d.lookBubbleColor;
+                if (d.lookBubbleDesign) look.bubbleDesign = d.lookBubbleDesign;
+                saveLook(room, look);
+                if (room === roomKey()) applyLook();
+            }
+        };
+        applyLook();
+        setInterval(function () { guard('look-room', applyLook); }, 3000);
     });
 })();
