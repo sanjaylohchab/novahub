@@ -1,11 +1,8 @@
 // ============================================================================
 // NOVAMESSENGER ADVANCE MODULE v2 (chat-advance.js)
-// Client-only extras on top of v1: Pin message, Chat wallpaper (personal),
-// Voice-note speed, Draft save/restore, Scroll-to-bottom new-message count.
-// - No backend / Firestore changes. Everything is saved in localStorage.
-// - Loaded as a separate plain script: if this file fails, chat still works.
-// - Per-chat key = localStorage 'nova_last_room', which chat-core's
-//   selectRoom() sets to state.currentRoom every time a chat is opened.
+// Client-only extras: Pin message, Synced Chat wallpaper & look, Voice-note
+// speed, Draft save/restore, Scroll-to-bottom badge, Typing, Waveform,
+// Scheduled messages, Privacy Blur, Clear Deleted Messages.
 // ============================================================================
 (function () {
     'use strict';
@@ -26,7 +23,7 @@
 
     var msgsBox = $('msgs-container');
     var chatView = $('chat-view');
-    if (!msgsBox || !chatView) return; // not the chat page; do nothing
+    if (!msgsBox || !chatView) return;
 
     // ------------------------------------------------------------------ CSS
     guard('css', function () {
@@ -85,7 +82,7 @@
     function chatIsOpen() { return chatView.classList.contains('open'); }
 
     // ============================================================ 1. PIN ====
-    var lastMenuMsg = null; // {id, text, sender} captured when a bubble is tapped
+    var lastMenuMsg = null;
 
     function getPin(room) {
         try {
@@ -106,8 +103,6 @@
         return 'Message';
     }
 
-    // Remember which message the existing context menu was opened for.
-    // Capture phase runs before chat-core's bubble click handler opens it.
     msgsBox.addEventListener('click', function (e) {
         guard('pin-capture', function () {
             if (e.target.closest('.na-vn-speed') || e.target.closest('audio') ||
@@ -128,19 +123,19 @@
     guard('pin-banner-build', function () {
         pinBanner = document.createElement('div');
         pinBanner.id = 'na-pin-banner';
-        pinBanner.title = 'Pinned message par jao';
+        pinBanner.title = 'Jump to pinned message';
         var ico = document.createElement('span');
         ico.className = 'na-pin-ico'; ico.textContent = '📌';
         pinBannerTxt = document.createElement('div');
         pinBannerTxt.className = 'na-pin-txt';
         var unpinBtn = document.createElement('button');
         unpinBtn.id = 'na-pin-unpin'; unpinBtn.type = 'button';
-        unpinBtn.title = 'Unpin karo'; unpinBtn.textContent = '✕';
+        unpinBtn.title = 'Unpin'; unpinBtn.textContent = '✕';
         unpinBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             lsDel('nova_adv_pin_' + roomKey());
             refreshPinUI();
-            toast('📌 Pin hata diya');
+            toast('📌 Pin removed');
         });
         pinBanner.appendChild(ico);
         pinBanner.appendChild(pinBannerTxt);
@@ -150,10 +145,10 @@
                 var pin = getPin(roomKey());
                 if (!pin) return;
                 var el = msgsBox.querySelector('.msg-wrap[data-msg-id="' + CSS.escape(pin.id) + '"]');
-                if (!el) { toast('📌 Pinned message purana hai, abhi load nahi hua'); return; }
+                if (!el) { toast('📌 Pinned message is older and not loaded yet'); return; }
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 el.classList.remove('na-flash');
-                void el.offsetWidth; // restart animation
+                void el.offsetWidth;
                 el.classList.add('na-flash');
                 setTimeout(function () { el.classList.remove('na-flash'); }, 1600);
             });
@@ -195,13 +190,13 @@
                 var pin = getPin(room);
                 if (pin && pin.id === lastMenuMsg.id) {
                     lsDel('nova_adv_pin_' + room);
-                    toast('📌 Pin hata diya');
+                    toast('📌 Pin removed');
                 } else {
                     lsSet('nova_adv_pin_' + room, JSON.stringify({
                         id: lastMenuMsg.id, text: lastMenuMsg.text,
                         sender: lastMenuMsg.sender || '', ts: Date.now()
                     }));
-                    toast('📌 Message pin ho gaya');
+                    toast('📌 Message pinned');
                 }
                 refreshPinUI();
             });
@@ -245,9 +240,6 @@
     }
 
     // ====================================================== 2. WALLPAPER ====
-    // Personal wallpaper on #msgs-container only. The existing synced Chat
-    // Themes paint #chat-view, so the two never fight: "Default" clears this
-    // layer and the theme shows through exactly as before.
     var WALLPAPERS = [
         { id: 'default', name: 'Default (WhatsApp)', css: '', size: '', color: '' },
         { id: 'dots', name: 'Dots', css: 'radial-gradient(rgba(255,255,255,.13) 1.2px, transparent 1.3px)', size: '20px 20px', color: '#0a1220' },
@@ -296,14 +288,19 @@
     }
     new MutationObserver(function () { applyWallpaper(); })
         .observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    // Synced wallpaper: saved on the room doc, so both phones change.
+
     var wallSyncRoom = '';
     var wallUnsub = null;
     function syncWallpaper(room) {
-        if (!room || room === 'default' || room === wallSyncRoom) return;
+        if (!room || room === 'default') {
+            if (wallUnsub) { wallUnsub(); wallUnsub = null; }
+            wallSyncRoom = '';
+            return;
+        }
+        if (room === wallSyncRoom) return;
         wallSyncRoom = room;
         import('./chat-shared.js').then(function (mod) {
-            if (wallUnsub) wallUnsub();
+            if (wallUnsub) { wallUnsub(); wallUnsub = null; }
             wallUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', room), function (snap) {
                 var d = snap.exists() ? snap.data() : null;
                 if (d && window.NovaLook) window.NovaLook.fromCloud(room, d);
@@ -324,7 +321,6 @@
         }).catch(function () {});
     }
     guard('wall-build', function () {
-        // Wallpaper option lives inside the profile drawer, not the header.
         var drawer = $('contact-info-drawer');
         if (drawer && !$('di-wallpaper')) {
             var row = document.createElement('div');
@@ -340,7 +336,6 @@
             var anchor = drawer.querySelector('.info-group');
             if (anchor) anchor.appendChild(row); else drawer.appendChild(row);
         }
-        // Picker sheet
         if ($('na-wall-modal')) return;
         var modal = document.createElement('div');
         modal.id = 'na-wall-modal';
@@ -382,7 +377,8 @@
             opt.style.backgroundImage = w.css || 'linear-gradient(160deg,#1e293b,#0d1522)';
             opt.style.backgroundSize = w.size || '';
             opt.style.backgroundColor = w.color || '#0d1522';
-            opt.innerHTML = '<span style="background:rgba(0,92,75,.92);color:#fff;border-radius:10px 10px 2px 10px;padding:3px 8px;font-size:10px;align-self:flex-end;margin-bottom:auto;">Hello</span><span>' + w.name + '</span>'; opt.style.flexDirection='column'; opt.style.alignItems='stretch';
+            opt.innerHTML = '<span style="background:rgba(0,92,75,.92);color:#fff;border-radius:10px 10px 2px 10px;padding:3px 8px;font-size:10px;align-self:flex-end;margin-bottom:auto;">Hello</span><span>' + w.name + '</span>';
+            opt.style.flexDirection = 'column'; opt.style.alignItems = 'stretch';
             opt.addEventListener('click', function () {
                 if (window.NovaLook) window.NovaLook.setWallpaper(w.id);
                 else { lsSet('nova_adv_wall_' + roomKey(), w.id); pushWallpaper(roomKey(), w.id); applyWallpaper(); }
@@ -426,13 +422,13 @@
         });
         var colorBtn = $('na-wall-color');
         if (colorBtn) colorBtn.addEventListener('click', function () {
-            var c = prompt('Colour ka naam ya code likho, jaise: navy, maroon, #123456');
+            var c = prompt('Enter a color name or hex code (e.g., navy, maroon, #123456)');
             if (!c) return;
             msgsBox.style.backgroundImage = '';
             msgsBox.style.backgroundColor = c.trim();
             lsSet('nova_color_wall_' + roomKey(), c.trim());
             modal.classList.remove('open');
-            toast('🎨 Colour wallpaper set');
+            toast('🎨 Color wallpaper set');
         });
     });
 
@@ -470,7 +466,6 @@
             });
             if (audio.parentNode) audio.parentNode.insertBefore(btn, audio.nextSibling);
         });
-        // Cheap speed polish: async image decoding (lazy loading already set)
         msgsBox.querySelectorAll('img.msg-media:not([decoding])').forEach(function (img) {
             img.setAttribute('decoding', 'async');
             if (!img.getAttribute('loading')) img.setAttribute('loading', 'lazy');
@@ -478,8 +473,6 @@
     }
 
     // ========================================================= 4. DRAFT ====
-    // Premium UI swaps #msg-input <input> for a <textarea id="msg-input">,
-    // so always look the composer up fresh and re-attach when it changes.
     var composerEl = null;
     var draftSaveTimer = null;
     function isEditing() {
@@ -488,8 +481,7 @@
         return !!(bar && bar.style.display !== 'none' && t && /editing/i.test(t.textContent || ''));
     }
     function saveDraft(room) {
-        if (!composerEl) return;
-        if (isEditing()) return; // don't save an edit-in-progress as a draft
+        if (!composerEl || isEditing()) return;
         var v = composerEl.value || '';
         if (v.trim()) lsSet('nova_adv_draft_' + room, v);
         else lsDel('nova_adv_draft_' + room);
@@ -519,7 +511,6 @@
             draftSaveTimer = setTimeout(function () { saveDraft(roomKey()); }, 250);
         });
     }
-    // Clear the saved draft once a send actually empties the composer.
     document.addEventListener('click', function (e) {
         if (!e.target.closest('#btn-send-msg') && !e.target.closest('#prem-action-btn')) return;
         var room = roomKey();
@@ -532,9 +523,6 @@
     }, true);
 
     // ==================================== 5. SCROLL-TO-BOTTOM + COUNT =====
-    // Premium UI already has #prem-scroll-down; we add the new-message count
-    // badge to it instead of showing a second button. If premium UI never
-    // loads, we create our own button with the same behaviour.
     var knownMsgIds = new Set();
     var countingReady = false;
     var newMsgCount = 0;
@@ -549,11 +537,11 @@
                 ownScrollBtn = false;
                 if (scrollBtn !== prem) { scrollBtn = prem; scrollBadge = null; }
             } else if (!scrollBtn || !document.body.contains(scrollBtn)) {
-                if (Date.now() - moduleStartMs < 2500) return; // give premium UI a chance
+                if (Date.now() - moduleStartMs < 2500) return;
                 scrollBtn = document.createElement('button');
                 scrollBtn.id = 'na-scroll-down';
                 scrollBtn.type = 'button';
-                scrollBtn.title = 'Neeche jao';
+                scrollBtn.title = 'Scroll to bottom';
                 var ico = document.createElement('span');
                 ico.className = 'material-icons';
                 ico.style.fontSize = '20px';
@@ -622,7 +610,7 @@
     var currentRoom = roomKey();
     function onRoomChange(newRoom, first) {
         guard('room-change', function () {
-            if (!first) saveDraft(currentRoom); // keep unsent text with its chat
+            if (!first) saveDraft(currentRoom);
             currentRoom = newRoom;
             knownMsgIds = new Set();
             countingReady = false;
@@ -630,6 +618,7 @@
             lastMenuMsg = null;
             refreshPinUI();
             applyWallpaper();
+            syncWallpaper(newRoom);
             restoreDraft(newRoom, first);
             queueScan();
         });
@@ -640,8 +629,6 @@
         var r = roomKey();
         if (r !== currentRoom) onRoomChange(r, false);
     }
-    // Header title changes right after selectRoom() writes nova_last_room,
-    // so this reacts immediately; the interval is a safety net.
     guard('room-observer', function () {
         var title = $('active-room-title');
         if (title) new MutationObserver(checkRoom).observe(title, { childList: true, characterData: true, subtree: true });
@@ -649,7 +636,6 @@
     });
     setInterval(function () { guard('poll', checkRoom); }, 2500);
 
-    // ---------------------------------------------------------------- init
     guard('init', function () {
         ensureComposer();
         onRoomChange(currentRoom, true);
@@ -674,7 +660,6 @@
         document.body.appendChild(blur);
         function hideChat() { blur.style.display = 'flex'; }
         function showChat() {
-            // If app PIN lock is on, demand PIN before showing chat again.
             if (lsGet('nova_app_lock_enabled') === 'true' && lsGet('nova_app_lock_pin')) {
                 var lock = $('app-lock-screen');
                 if (lock) lock.classList.add('is-open');
@@ -688,16 +673,13 @@
         window.addEventListener('blur', hideChat);
         window.addEventListener('focus', showChat);
     });
-    // Keep wallpaper sync attached to the open room.
-    setInterval(function () { guard('wall-sync', function () { syncWallpaper(roomKey()); }); }, 5000);
 
     // ================================================= 7. SCHEDULED MESSAGE
     guard('scheduled', function () {
         var sendBtn = $('btn-send-msg');
-        var input = $('msg-input');
         if (!sendBtn || sendBtn.getAttribute('data-na-sched')) return;
         sendBtn.setAttribute('data-na-sched', '1');
-        var btn = sendBtn; // long-press Send = Send later (no separate button)
+        var btn = sendBtn;
         function loadSched() { try { return JSON.parse(lsGet('nova_scheduled') || '[]'); } catch (e) { return []; } }
         function saveSched(list) { lsSet('nova_scheduled', JSON.stringify(list)); }
         var pressTimer = null;
@@ -705,8 +687,8 @@
         function openSchedule() {
             var liveInput = $('msg-input');
             var text = liveInput ? liveInput.value.trim() : '';
-            if (!text) { toast('✍️ Pehle message likho'); return; }
-            var when = prompt('Message kab bhejna hai? Time likho, jaise 21:30 (raat 9:30)\nYa ghante likho, jaise 2h');
+            if (!text) { toast('✍️ Type a message first'); return; }
+            var when = prompt('When should this message be sent? Enter time like 21:30 (9:30 PM)\nOr hours from now like 2h');
             if (!when) return;
             var at = 0;
             var m = when.trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -717,12 +699,12 @@
                 if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
                 at = d.getTime();
             } else if (h) at = Date.now() + Number(h[1]) * 3600000;
-            else { toast('⚠️ Time samajh nahi aaya, 21:30 jaisa likho'); return; }
+            else { toast('⚠️ Invalid time format. Use something like 21:30'); return; }
             var list = loadSched();
             list.push({ room: roomKey(), text: text, at: at });
             saveSched(list);
             if (liveInput) liveInput.value = '';
-            toast('⏰ Message set: ' + new Date(at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, day: 'numeric', month: 'short' }));
+            toast('⏰ Scheduled: ' + new Date(at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, day: 'numeric', month: 'short' }));
         }
         btn.addEventListener('touchstart', function () {
             longPressed = false;
@@ -760,14 +742,12 @@
                         reactions: {}, starredBy: [], deletedFor: [], isDeletedEveryone: false
                     }).catch(function () {});
                 });
-                toast('⏰ Scheduled message bhej diya');
+                toast('⏰ Scheduled message sent');
             }).catch(function () {});
         }, 20000);
     });
 
     // ================================================= 8. UNIFIED LOOK
-    // One rule: Theme = wallpaper + bubble together.
-    // Wallpaper = background only. Bubble = bubble only (colour + design).
     guard('look', function () {
         var DESIGNS = {
             whatsapp: 'border-radius:18px 18px 4px 18px;',
@@ -789,10 +769,8 @@
         function applyLook() {
             var room = roomKey();
             var look = getLook(room);
-            // wallpaper part
             if (look.wallpaper) lsSet('nova_adv_wall_' + room, look.wallpaper);
             applyWallpaper();
-            // bubble part
             var css = '';
             if (look.bubbleColor && look.bubbleColor !== 'default') {
                 look.bubbleColor = look.bubbleColor.replace(/#f97316|#ea580c/gi, '#9a3412').replace(/#ec4899|#db2777/gi, '#9d174d');
@@ -882,10 +860,15 @@
         setInterval(function () {
             ensureTypingEl();
             var room = roomKey();
-            if (!room || room === 'default' || room === typingRoom) return;
+            if (!room || room === 'default') {
+                if (typingUnsub) { typingUnsub(); typingUnsub = null; }
+                typingRoom = '';
+                return;
+            }
+            if (room === typingRoom) return;
             typingRoom = room;
             import('./chat-shared.js').then(function (mod) {
-                if (typingUnsub) typingUnsub();
+                if (typingUnsub) { typingUnsub(); typingUnsub = null; }
                 typingUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', room), function (snap) {
                     var d = snap.exists() ? snap.data() : null;
                     var me = lsGet('nova_account_code') || '';
@@ -910,7 +893,6 @@
                 }, { merge: true });
             }).catch(function () {});
         });
-        // Voice waveform bars next to every audio player
         setInterval(function () {
             guard('wave', function () {
                 msgsBox.querySelectorAll('.msg-body audio').forEach(function (audio) {
@@ -932,8 +914,8 @@
                 });
             });
         }, 2000);
-        window.addEventListener('offline', function () { toast('📴 Offline — message queue mein hai'); });
-        window.addEventListener('online', function () { toast('✅ Online — queued message bhej diye'); });
+        window.addEventListener('offline', function () { toast('📴 Offline — messages are queued'); });
+        window.addEventListener('online', function () { toast('✅ Back online — sending queued messages'); });
     });
 
     // ================================================= 10. CLEAR DELETED
@@ -946,7 +928,7 @@
         row.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#ef4444;">cleaning_services</span><span>Clear Deleted Messages</span></div><div class="info-item-right"><span>All</span><span class="material-icons">chevron_right</span></div>';
         row.addEventListener('click', function (e) {
             e.stopPropagation();
-            if (!confirm('Saare "This message was deleted" wale ek saath saaf kar dein?')) return;
+            if (!confirm('Permanently remove all "This message was deleted" placeholders in this chat?')) return;
             var room = roomKey();
             import('./chat-shared.js').then(function (mod) {
                 return mod.getDocs(mod.collection(mod.db, room)).then(function (snap) {
@@ -957,8 +939,8 @@
                     return Promise.all(ops).then(function () { return ops.length; });
                 });
             }).then(function (n) {
-                toast(n ? ('🧹 ' + n + ' deleted message saaf ho gaye') : 'Koi deleted message nahi hai');
-            }).catch(function () { toast('⚠️ Saaf nahi ho paya, dobara try karo'); });
+                toast(n ? ('🧹 Removed ' + n + ' deleted messages') : 'No deleted messages found');
+            }).catch(function () { toast('⚠️ Could not clear deleted messages, try again'); });
         });
         var anchor = drawer.querySelector('.info-group');
         if (anchor) anchor.appendChild(row); else drawer.appendChild(row);
