@@ -695,18 +695,16 @@
     guard('scheduled', function () {
         var sendBtn = $('btn-send-msg');
         var input = $('msg-input');
-        if (!sendBtn || !input || $('btn-schedule-msg')) return;
-        var btn = document.createElement('button');
-        btn.id = 'btn-schedule-msg';
-        btn.type = 'button';
-        btn.title = 'Schedule message';
-        btn.style.cssText = 'background:none;border:none;color:#94a3b8;cursor:pointer;padding:4px;flex-shrink:0;';
-        btn.innerHTML = '<span class="material-icons" style="font-size:20px;">schedule_send</span>';
-        sendBtn.parentElement.insertBefore(btn, sendBtn);
+        if (!sendBtn || sendBtn.getAttribute('data-na-sched')) return;
+        sendBtn.setAttribute('data-na-sched', '1');
+        var btn = sendBtn; // long-press Send = Send later (no separate button)
         function loadSched() { try { return JSON.parse(lsGet('nova_scheduled') || '[]'); } catch (e) { return []; } }
         function saveSched(list) { lsSet('nova_scheduled', JSON.stringify(list)); }
-        btn.addEventListener('click', function () {
-            var text = input.value.trim();
+        var pressTimer = null;
+        var longPressed = false;
+        function openSchedule() {
+            var liveInput = $('msg-input');
+            var text = liveInput ? liveInput.value.trim() : '';
             if (!text) { toast('✍️ Pehle message likho'); return; }
             var when = prompt('Message kab bhejna hai? Time likho, jaise 21:30 (raat 9:30)\nYa ghante likho, jaise 2h');
             if (!when) return;
@@ -723,9 +721,22 @@
             var list = loadSched();
             list.push({ room: roomKey(), text: text, at: at });
             saveSched(list);
-            input.value = '';
+            if (liveInput) liveInput.value = '';
             toast('⏰ Message set: ' + new Date(at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, day: 'numeric', month: 'short' }));
+        }
+        btn.addEventListener('touchstart', function () {
+            longPressed = false;
+            pressTimer = setTimeout(function () { longPressed = true; openSchedule(); }, 550);
+        }, { passive: true });
+        btn.addEventListener('touchend', function () { clearTimeout(pressTimer); }, { passive: true });
+        btn.addEventListener('mousedown', function () {
+            longPressed = false;
+            pressTimer = setTimeout(function () { longPressed = true; openSchedule(); }, 550);
         });
+        btn.addEventListener('mouseup', function () { clearTimeout(pressTimer); });
+        btn.addEventListener('click', function (e) {
+            if (longPressed) { e.stopImmediatePropagation(); e.preventDefault(); longPressed = false; }
+        }, true);
         setInterval(function () {
             var list = loadSched();
             if (!list.length) return;

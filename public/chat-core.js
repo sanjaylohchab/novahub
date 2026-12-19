@@ -276,7 +276,7 @@ function getBodySignature(m, encKey) {
         const opened = !!(m.viewedBy && m.viewedBy.includes(state.myUid));
         return `media:${m.type}:${m.isViewOnce}:${opened}`;
     }
-    return `txt:${decryptText(m.text, encKey)}`;
+    return `txt:${decryptText(m.text, encKey)}:q:${m.replyTo && m.replyTo.id && state.cachedMessages[m.replyTo.id] && state.cachedMessages[m.replyTo.id].isDeletedEveryone ? 'del' : 'ok'}`;
 }
 
 function listenToMessages(roomId) {
@@ -369,7 +369,11 @@ function listenToMessages(roomId) {
                 // 1-1 chat: sender name not shown (clean WhatsApp look)
                 if (m.replyTo) {
                     const qEl = document.createElement('div');
-                    qEl.className = 'msg-quote'; qEl.innerHTML = `<b>${escapeHtml(m.replyTo.name)}</b><br>${escapeHtml(m.replyTo.text)}`;
+                    qEl.className = 'msg-quote';
+                    const orig = m.replyTo.id ? state.cachedMessages[m.replyTo.id] : Object.values(state.cachedMessages).find(x => x && x.isDeletedEveryone && (x.originalAuditText === m.replyTo.text || x.text === m.replyTo.text));
+                    qEl.innerHTML = (orig && orig.isDeletedEveryone)
+                        ? `<i>🚫 This message was deleted</i>`
+                        : `<b>${escapeHtml(m.replyTo.name)}</b><br>${escapeHtml(m.replyTo.text)}`;
                     bub.appendChild(qEl);
                 }
 
@@ -941,7 +945,7 @@ document.querySelectorAll('.react-emo').forEach(el => {
 });
 bindClick('cm-reply', (e) => {
     e.stopPropagation(); closeLayer(overlay);
-    state.replyTarget = { name: selectedMsg.name, text: selectedMsg.decrypted };
+    state.replyTarget = { id: selectedMsg.id, name: selectedMsg.name, text: selectedMsg.decrypted };
     $('reply-title').innerText = `Replying to ${selectedMsg.name}`;
     $('reply-text').innerText = selectedMsg.decrypted;
     $('reply-bar').style.display = 'flex';
@@ -984,19 +988,30 @@ bindClick('cm-del', (e) => {
     $('modal-title').innerText = "Delete Message";
     $('modal-body').innerHTML = `<button id="del-one-me" type="button" class="loc-action-btn" style="background:rgba(255,255,255,0.1); color:#fff; margin-bottom:10px;">🗑️ Delete for Me</button><button id="del-one-all" type="button" class="loc-action-btn" style="background:#dc2626; color:#fff;">🔥 Delete for Everyone</button>`;
     openLayer(genericModal);
-    bindClick('del-one-me', async () => {
+    const delMeBtn = $('del-one-me');
+    if (delMeBtn) delMeBtn.onclick = async () => {
         closeLayer(genericModal);
         let d = [...(target.deletedFor || [])];
         if (!d.includes(state.myUid)) d.push(state.myUid);
-        await updateDoc(doc(db, state.currentRoom, target.id), { deletedFor: d });
-    });
-    bindClick('del-one-all', async () => {
+        try {
+            await updateDoc(doc(db, state.currentRoom, target.id), { deletedFor: d });
+            showQuickToast('🗑️ Deleted for you');
+        } catch (err) { showQuickToast('⚠️ Delete failed, try again'); }
+    };
+    const delAllBtn = $('del-one-all');
+    if (delAllBtn) delAllBtn.onclick = async () => {
         closeLayer(genericModal);
-        if (target.type === 'live_location' && target.isLiveActive && isMyMessage(target)) {
-            await stopLiveLocation(state.currentRoom, target.id);
-        }
-        await updateDoc(doc(db, state.currentRoom, target.id), { isDeletedEveryone: true, deletedByAudit: state.myName });
-    });
+        try {
+            if (target.type === 'live_location' && target.isLiveActive && isMyMessage(target)) {
+                await stopLiveLocation(state.currentRoom, target.id);
+            }
+            await updateDoc(doc(db, state.currentRoom, target.id), {
+                isDeletedEveryone: true, deletedByAudit: state.myName,
+                text: '', mediaUrl: '', originalAuditText: target.originalAuditText || ''
+            });
+            showQuickToast('🚫 Deleted for everyone');
+        } catch (err) { showQuickToast('⚠️ Delete failed, try again'); }
+    };
 });
 
 // Contact Info Drawer Listeners
