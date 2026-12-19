@@ -249,7 +249,7 @@
     // Themes paint #chat-view, so the two never fight: "Default" clears this
     // layer and the theme shows through exactly as before.
     var WALLPAPERS = [
-        { id: 'default', name: 'Default', css: '', size: '', color: '' },
+        { id: 'default', name: 'Default (WhatsApp)', css: '', size: '', color: '' },
         { id: 'dots', name: 'Dots', css: 'radial-gradient(rgba(255,255,255,.13) 1.2px, transparent 1.3px)', size: '20px 20px', color: '#0a1220' },
         { id: 'midnight', name: 'Midnight', css: 'linear-gradient(160deg,#0b1026 0%,#131a3a 55%,#0a0f1e 100%)', size: '', color: '#0b1026' },
         { id: 'emerald', name: 'Emerald', css: 'radial-gradient(circle at 85% 10%,rgba(16,185,129,.28),transparent 52%),linear-gradient(165deg,#04130f,#06392b)', size: '', color: '#04130f' },
@@ -274,14 +274,24 @@
     function applyWallpaper() {
         guard('wall-apply', function () {
             var w = wallpaperOf(roomKey());
-            msgsBox.style.backgroundImage = w.css || '';
-            msgsBox.style.backgroundSize = w.size || '';
-            msgsBox.style.backgroundColor = w.color || '';
+            if (w.id === 'default') {
+                var light = document.body.classList.contains('light-mode');
+                msgsBox.style.backgroundColor = light ? '#efeae2' : '#0b141a';
+                msgsBox.style.backgroundImage = light
+                    ? 'radial-gradient(rgba(120,100,70,.14) 1.2px,transparent 1.3px)' : '';
+                msgsBox.style.backgroundSize = light ? '22px 22px' : '';
+            } else {
+                msgsBox.style.backgroundImage = w.css || '';
+                msgsBox.style.backgroundSize = w.size || '';
+                msgsBox.style.backgroundColor = w.color || '';
+            }
             document.querySelectorAll('.na-wall-opt').forEach(function (el) {
                 el.classList.toggle('active', el.getAttribute('data-wall-id') === w.id);
             });
         });
     }
+    new MutationObserver(function () { applyWallpaper(); })
+        .observe(document.body, { attributes: true, attributeFilter: ['class'] });
     // Synced wallpaper: saved on the room doc, so both phones change.
     var wallSyncRoom = '';
     var wallUnsub = null;
