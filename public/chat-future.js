@@ -1,7 +1,7 @@
 // ============================================================================
-// NOVAHUB FUTURE UI v5 (chat-future.js) — Batch 1: Futuristic Look
-// Sirf dikhawat badli hai. Messenger khulne wala 3-tap system bilkul same hai,
-// is file ka usse koi lena-dena nahi. Plain script: fail ho to chat chalti rahegi.
+// NOVAHUB FUTURE UI v5 (chat-future.js)
+// Glass look, bottom bar, status, TicTacToe, security modal, live map,
+// and responsive header so name + full last seen never get clipped.
 // ============================================================================
 (function () {
     'use strict';
@@ -12,26 +12,55 @@
     var st = document.createElement('style');
     st.id = 'nova-future-styles';
     st.textContent = [
-        /* Glass + gradient futuristic theme */
         'body{background:radial-gradient(circle at 15% 0%,rgba(0,242,254,.14),transparent 45%),radial-gradient(circle at 90% 100%,rgba(168,85,247,.16),transparent 45%),#050b14 !important;}',
         '.sidebar{background:rgba(10,18,32,.78) !important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}',
         '.top-bar,.chat-header{background:rgba(10,18,32,.72) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,242,254,.16) !important;}',
         '.chat-input-bar{background:rgba(10,18,32,.78) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid rgba(0,242,254,.14) !important;}',
         '.msg-input{background:rgba(255,255,255,.07) !important;border:1px solid rgba(255,255,255,.12) !important;border-radius:999px !important;}',
-        /* Gradient bubbles */
-        '/* header-v21 */ .chat-header{padding:6px 6px !important;gap:4px !important;}#btn-mobile-back{width:34px !important;height:34px !important;}#active-room-dp{width:38px !important;height:38px !important;}.chat-title-name{font-size:15.5px !important;}#active-mode-badge{display:none !important;}.chat-title-status{font-size:11.5px !important;}.chat-header .icon-btn{width:34px !important;height:34px !important;}.chat-header .icon-btn .material-icons{font-size:18px !important;} /* header-v20 */ .chat-header{height:62px !important;padding:6px 10px !important;background:rgba(17,27,33,.92) !important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.07) !important;gap:8px !important;overflow:visible !important;}body.light-mode .chat-header{background:rgba(255,255,255,.92) !important;border-bottom:1px solid rgba(0,0,0,.07) !important;}#btn-mobile-back{width:38px !important;height:38px !important;border-radius:50% !important;background:rgba(128,128,128,.16) !important;color:inherit !important;flex-shrink:0;}.chat-header-left{gap:9px !important;overflow:visible !important;}#active-room-dp{width:42px !important;height:42px !important;border-radius:50% !important;overflow:hidden !important;flex-shrink:0;background-size:cover !important;background-position:center !important;}.chat-title-name{font-size:16.5px !important;font-weight:700 !important;white-space:nowrap;}.chat-title-status{font-size:12px !important;white-space:nowrap !important;overflow:visible !important;text-overflow:clip !important;opacity:.78;}.chat-header .icon-btn{width:38px !important;height:38px !important;border-radius:50% !important;background:rgba(128,128,128,.14) !important;flex-shrink:0;}.msg-bubble:has(img.msg-media){padding:4px !important;}.msg-bubble img.msg-media{border-radius:13px !important;display:block;max-width:260px;width:100%;}#btn-game-exit,.game-exit-btn{transform:scale(.82);transform-origin:bottom right;opacity:.92;} /* wa-premium-v18 */ #msgs-container{padding:10px 12px 14px !important;display:flex;flex-direction:column;gap:3px;}.msg-wrap{max-width:80% !important;margin-bottom:2px !important;}.msg-wrap.me{align-self:flex-end !important;align-items:flex-end;}.msg-wrap.other{align-self:flex-start !important;align-items:flex-start;}.msg-bubble{width:fit-content;max-width:100% !important;padding:7px 11px 6px !important;font-size:15px !important;line-height:1.4 !important;letter-spacing:.1px;}.msg-wrap.me .msg-bubble{border-radius:16px 16px 4px 16px !important;}.msg-wrap.other .msg-bubble{border-radius:16px 16px 16px 4px !important;}.msg-meta{float:right;margin:6px 0 0 10px !important;font-size:10.5px !important;opacity:.72;white-space:nowrap;}.msg-sender{font-size:11px !important;margin-bottom:2px !important;opacity:.9;}.msg-quote{border-radius:10px !important;padding:6px 9px !important;margin-bottom:5px !important;background:rgba(0,0,0,.18) !important;font-size:12.5px !important;}body.light-mode .msg-quote{background:rgba(0,0,0,.06) !important;} /* wa-bubble-v17 */ .msg-bubble{padding:8px 12px 6px !important;font-size:14.5px !important;line-height:1.42 !important;max-width:78% !important;position:relative;}.msg-wrap.me .msg-bubble{background:#005c4b;color:#e9edef;border-radius:18px 18px 4px 18px;box-shadow:0 1px 1px rgba(0,0,0,.25);}.msg-wrap.other .msg-bubble{background:#202c33;color:#e9edef;border-radius:18px 18px 18px 4px;box-shadow:0 1px 1px rgba(0,0,0,.25);}body.light-mode .msg-wrap.me .msg-bubble{background:#d9fdd3;color:#111b21;}body.light-mode .msg-wrap.other .msg-bubble{background:#ffffff;color:#111b21;}.msg-meta{font-size:10.5px !important;opacity:.75;} /* wa-default-look */ #msgs-container{background-color:#0b141a;} body.light-mode #msgs-container{background-color:#efeae2;} body.light-mode .msg-wrap.other .msg-bubble{background:#ffffff;color:#111b21;box-shadow:0 1px 1px rgba(0,0,0,.13);} body:not(.light-mode) .msg-wrap.other .msg-bubble{background:#202c33;color:#e9edef;} /* drawer readable in both modes */ #contact-info-drawer{background:#111b21 !important;color:#e9edef !important;} #contact-info-drawer *{color:#e9edef;} #contact-info-drawer .info-item-right span,#contact-info-drawer small{color:#8696a0 !important;} body.light-mode #contact-info-drawer{background:#ffffff !important;color:#111b21 !important;} body.light-mode #contact-info-drawer *{color:#111b21;} body.light-mode #contact-info-drawer .info-item-right span,body.light-mode #contact-info-drawer small{color:#667781 !important;} /* premium-list-polish */ .chat-item{padding:13px 14px !important;} .chat-item-name{font-size:16px !important;font-weight:700 !important;} .wa-unread-badge{background:#22c55e !important;color:#fff !important;border-radius:999px !important;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;} .msg-wrap.me .msg-bubble{background:#005c4b;color:#e9edef;border-radius:12px 12px 2px 12px;box-shadow:0 1px 1px rgba(0,0,0,.2);} body.light-mode .msg-wrap.me .msg-bubble{background:#d9fdd3;color:#111b21;}',
-        '.msg-bubble{transition:transform .15s ease;}',
+        /* Responsive header: full name & last seen stay readable without clipping */
+        '.chat-header{min-height:60px !important;height:auto !important;padding:6px 8px !important;background:rgba(17,27,33,.92) !important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.07) !important;gap:6px !important;overflow:visible !important;align-items:center !important;}',
+        'body.light-mode .chat-header{background:rgba(255,255,255,.92) !important;border-bottom:1px solid rgba(0,0,0,.07) !important;}',
+        '#btn-mobile-back{width:34px !important;height:34px !important;border-radius:50% !important;background:rgba(128,128,128,.16) !important;color:inherit !important;flex-shrink:0;}',
+        '.chat-header-left{flex:1 1 auto !important;min-width:0 !important;display:flex !important;align-items:center !important;gap:8px !important;overflow:hidden !important;}',
+        '#active-room-dp{width:38px !important;height:38px !important;border-radius:50% !important;overflow:hidden !important;flex-shrink:0;background-size:cover !important;background-position:center !important;}',
+        '.chat-title-wrap,#open-contact-info{min-width:0 !important;flex:1 1 auto !important;overflow:hidden !important;}',
+        '.chat-title-name,#active-room-title{font-size:15.5px !important;font-weight:700 !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important;line-height:1.2 !important;}',
+        '#active-mode-badge{display:none !important;}',
+        '.chat-title-status,#active-room-status{font-size:11px !important;line-height:1.25 !important;white-space:normal !important;overflow:visible !important;text-overflow:clip !important;opacity:.82;word-break:break-word !important;}',
+        '.chat-header .icon-btn{width:34px !important;height:34px !important;border-radius:50% !important;background:rgba(128,128,128,.14) !important;flex-shrink:0;}',
+        '.chat-header .icon-btn .material-icons{font-size:18px !important;}',
+        '.msg-bubble:has(img.msg-media){padding:4px !important;}',
+        '.msg-bubble img.msg-media{border-radius:13px !important;display:block;max-width:260px;width:100%;}',
+        '#btn-game-exit,.game-exit-btn{transform:scale(.82);transform-origin:bottom right;opacity:.92;}',
+        '#msgs-container{padding:10px 12px 14px !important;display:flex;flex-direction:column;gap:3px;background-color:#0b141a;}',
+        'body.light-mode #msgs-container{background-color:#efeae2;}',
+        '.msg-wrap{max-width:80% !important;margin-bottom:2px !important;}',
+        '.msg-wrap.me{align-self:flex-end !important;align-items:flex-end;}',
+        '.msg-wrap.other{align-self:flex-start !important;align-items:flex-start;}',
+        '.msg-bubble{width:fit-content;max-width:100% !important;padding:8px 12px 6px !important;font-size:14.5px !important;line-height:1.42 !important;position:relative;transition:transform .15s ease;}',
         '.msg-bubble:active{transform:scale(.98);}',
-        /* Avatar glow ring */
+        '.msg-wrap.me .msg-bubble{background:#005c4b;color:#e9edef;border-radius:16px 16px 4px 16px !important;box-shadow:0 1px 1px rgba(0,0,0,.25);}',
+        '.msg-wrap.other .msg-bubble{background:#202c33;color:#e9edef;border-radius:16px 16px 16px 4px !important;box-shadow:0 1px 1px rgba(0,0,0,.25);}',
+        'body.light-mode .msg-wrap.me .msg-bubble{background:#d9fdd3;color:#111b21;}',
+        'body.light-mode .msg-wrap.other .msg-bubble{background:#ffffff;color:#111b21;box-shadow:0 1px 1px rgba(0,0,0,.13);}',
+        '.msg-meta{float:right;margin:6px 0 0 10px !important;font-size:10.5px !important;opacity:.75;white-space:nowrap;}',
+        '.msg-quote{border-radius:10px !important;padding:6px 9px !important;margin-bottom:5px !important;background:rgba(0,0,0,.18) !important;font-size:12.5px !important;}',
+        'body.light-mode .msg-quote{background:rgba(0,0,0,.06) !important;}',
+        '#contact-info-drawer{background:#111b21 !important;color:#e9edef !important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);}',
+        '#contact-info-drawer *{color:#e9edef;}',
+        '#contact-info-drawer .info-item-right span,#contact-info-drawer small{color:#8696a0 !important;}',
+        'body.light-mode #contact-info-drawer{background:#ffffff !important;color:#111b21 !important;}',
+        'body.light-mode #contact-info-drawer *{color:#111b21;}',
+        'body.light-mode #contact-info-drawer .info-item-right span,body.light-mode #contact-info-drawer small{color:#667781 !important;}',
+        '.chat-item{padding:13px 14px !important;}',
+        '.chat-item-name{font-size:16px !important;font-weight:700 !important;}',
+        '.wa-unread-badge{background:#22c55e !important;color:#fff !important;border-radius:999px !important;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;}',
         '.avatar{box-shadow:0 0 0 2px rgba(0,242,254,.55),0 0 14px rgba(0,242,254,.35) !important;}',
-        /* Chat list cards */
         '.room-item,.chat-item{border-radius:16px !important;margin:4px 8px !important;transition:background .18s ease,transform .15s ease;}',
         '.room-item:active,.chat-item:active{transform:scale(.985);}',
-        /* Buttons press feel */
         '.icon-btn,.circle-btn{transition:transform .13s ease,background .18s ease;}',
         '.icon-btn:active,.circle-btn:active{transform:scale(.9);}',
         '.circle-btn{background:linear-gradient(135deg,#00f2fe,#00a884) !important;box-shadow:0 6px 18px rgba(0,242,254,.4) !important;}',
-        /* Bottom navigation */
         '#nova-bottom-nav{position:fixed;left:12px;right:12px;bottom:max(10px,env(safe-area-inset-bottom,10px));z-index:120;display:flex;justify-content:space-around;padding:9px 6px;border-radius:24px;background:rgba(10,18,32,.82);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(0,242,254,.22);box-shadow:0 14px 36px rgba(0,0,0,.55);}',
         '#nova-bottom-nav button{background:none;border:none;color:#94a3b8;font-size:10.5px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;padding:2px 10px;border-radius:16px;transition:color .18s ease,transform .13s ease;}',
         '#nova-bottom-nav button:active{transform:scale(.92);}',
@@ -55,7 +84,6 @@
         'body:not(.light-mode) .room-name,body:not(.light-mode) .chat-name{color:#ffffff !important;}',
         'body.light-mode .room-name,body.light-mode .chat-name{color:#0f172a !important;}',
         '.sidebar{padding-bottom:86px;}',
-        /* Splash */
         '#nova-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 35%,rgba(0,242,254,.25),transparent 55%),#050b14;color:#fff;transition:opacity .45s ease;}',
         '#nova-splash.hide{opacity:0;pointer-events:none;}',
         '#nova-splash .logo{font-size:52px;animation:novaPulse 1.1s ease-in-out infinite;}',
@@ -63,13 +91,11 @@
         '#nova-splash .name span{color:#00f2fe;}',
         '#nova-splash .sub{font-size:12px;color:#94a3b8;}',
         '@keyframes novaPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}',
-        /* Drawer + modals glass */
-        '#contact-info-drawer{background:rgba(8,15,26,.94) !important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);}',
         '.info-group{background:rgba(255,255,255,.05) !important;border:1px solid rgba(255,255,255,.09) !important;border-radius:18px !important;}'
     ].join('\n');
     document.head.appendChild(st);
 
-    // Splash screen (chat khulte hi, 900ms)
+    // Splash screen
     try {
         var splash = document.createElement('div');
         splash.id = 'nova-splash';
@@ -78,10 +104,10 @@
         setTimeout(function () {
             splash.classList.add('hide');
             setTimeout(function () { splash.remove(); }, 500);
-        }, 900);
+        }, 700);
     } catch (e) {}
 
-    // Bottom navigation — purane buttons ko hi dabata hai, naya system nahi
+    // Bottom navigation
     try {
         var nav = document.createElement('div');
         nav.id = 'nova-bottom-nav';
@@ -104,7 +130,6 @@
             else if (kind === 'chats' && $('tab-chats')) $('tab-chats').click();
             else if (kind === 'updates' && $('tab-status')) $('tab-status').click();
         });
-        // Chat khula ho to bottom nav chhupa do
         var chatView = $('chat-view');
         if (chatView) {
             var syncNav = function () {
@@ -115,16 +140,13 @@
         }
     } catch (e) {}
 
-    // Halki vibration button dabane par (jahan phone allow kare)
     document.addEventListener('click', function (e) {
         if (e.target.closest('button,.icon-btn,.room-item,.chat-item')) {
             try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
         }
     }, { passive: true });
 
-    // ============================================================ GAME IN CHAT
-    // TicTacToe dost ke saath, chat ke andar. Hide = sirf game.
-    // Left upar kone par 3 tap = chat wapas.
+    // ============================================================ GAME IN CHAT (TicTacToe)
     try {
         var gStyle = document.createElement('style');
         gStyle.textContent = [
@@ -214,11 +236,11 @@
                 cells[idx].className = 'ng-cell' + (v ? ' ' + v.toLowerCase() : '');
             });
             var w = winner(game.board);
-            var st = $('ng-status');
-            if (game.status === 'invite') st.innerText = 'Waiting for your friend...';
-            else if (w === 'draw') st.innerText = '🤝 Draw!';
-            else if (w) st.innerText = (w === mySymbol() ? '🏆 You won!' : '😅 Friend won');
-            else st.innerText = game.turn === mySymbol() ? '👉 Your move (' + mySymbol() + ')' : '⏳ Friend move...';
+            var stEl = $('ng-status');
+            if (game.status === 'invite') stEl.innerText = 'Waiting for your friend...';
+            else if (w === 'draw') stEl.innerText = '🤝 Draw!';
+            else if (w) stEl.innerText = (w === mySymbol() ? '🏆 You won!' : '😅 Friend won');
+            else stEl.innerText = game.turn === mySymbol() ? '👉 Your move (' + mySymbol() + ')' : '⏳ Friend move...';
         }
         function save(patch) {
             import('./chat-shared.js').then(function (mod) {
@@ -236,10 +258,8 @@
                     var d = snap.exists() ? snap.data() : null;
                     if (!d || !d.tttGame) return;
                     game = d.tttGame;
-                    var mine = mySymbol();
                     if (game.status === 'invite' && game.p2 === myCode()) invite.classList.add('open');
                     else invite.classList.remove('open');
-                    /* Game opens only when user taps the game button or accepts invite */
                     render();
                 }, function () {});
             }).catch(function () {});
@@ -277,21 +297,19 @@
             save({ status: 'declined', updatedAt: Date.now() });
         });
 
-        // Game button chat header mein, shield ke paas
         var shield = $('btn-chat-panic');
         if (shield && !$('btn-nova-game')) {
             var gb = document.createElement('button');
             gb.className = 'icon-btn';
             gb.id = 'btn-nova-game';
             gb.type = 'button';
-            gb.title = 'Dost ke saath Game';
+            gb.title = 'Play game with friend';
             gb.innerHTML = '<span class="material-icons" style="font-size:19px;color:#c084fc;">sports_esports</span>';
             shield.parentElement.insertBefore(gb, shield);
             gb.addEventListener('click', function () {
                 var r = roomId();
                 if (!r) return;
                 import('./chat-shared.js').then(function (mod) {
-                    // Dost ka code room ke naam se nikaalne ki koshish, warna khaali invite
                     var parts = r.split(/[_-]/).filter(Boolean);
                     var peer = parts.find(function (x) { return x !== myCode(); }) || '';
                     game = {
@@ -307,6 +325,7 @@
         }
     } catch (e) {}
 
+    // ============================================================ STATUS ROW
     try {
         var sStyle = document.createElement('style');
         sStyle.textContent = [
@@ -316,20 +335,18 @@
             '.ns-ring{width:58px;height:58px;border-radius:50%;padding:3px;background:conic-gradient(from 210deg,#00f2fe,#00a884,#a855f7,#00f2fe);display:flex;align-items:center;justify-content:center;box-shadow:0 0 16px rgba(0,242,254,.45);}',
             '.ns-ring.seen{background:rgba(255,255,255,.18);box-shadow:none;}',
             '.ns-face{width:100%;height:100%;border-radius:50%;background:#0f2233;border:2px solid #050b14;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#fff;overflow:hidden;background-size:cover;background-position:center;}',
-            '.ns-plus{position:relative;}',
             '#nova-status-viewer{position:fixed;inset:0;z-index:600;background:#000;display:none;flex-direction:column;}',
             '#nova-status-viewer.open{display:flex;}',
             '#nsv-bar{height:3px;background:rgba(255,255,255,.25);margin:12px 12px 0;border-radius:99px;overflow:hidden;}',
             '#nsv-fill{height:100%;width:0;background:#00f2fe;}',
             '#nsv-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;padding:20px;text-align:center;}',
-            '#nsv-body img{max-width:100%;max-height:62vh;border-radius:18px;}',
+            '#nsv-body img{max-width:100%;max-height:62vh;border-radius:18px;}'
         ].join('\n');
         document.head.appendChild(sStyle);
 
-        var myName = function () { try { return localStorage.getItem('nova_username') || 'Main'; } catch (e) { return 'Main'; } };
+        var myName = function () { try { return localStorage.getItem('nova_username') || 'Me'; } catch (e) { return 'Me'; } };
         var myCode2 = function () { try { return localStorage.getItem('nova_account_code') || ''; } catch (e) { return ''; } };
 
-        // Status row chat list ke upar
         var row = document.createElement('div');
         row.id = 'nova-status-row';
         var sidebar = document.querySelector('.sidebar');
@@ -352,41 +369,37 @@
             if (a) a.pause();
         }
         $('nsv-close').addEventListener('click', closeViewer);
-        function openStatus(st) {
-            $('nsv-name').innerText = (st.name || 'Status') + (st.songName ? '  🎵 ' + st.songName : '');
+        function openStatus(stObj) {
+            $('nsv-name').innerText = (stObj.name || 'Status') + (stObj.songName ? '  🎵 ' + stObj.songName : '');
             var body = $('nsv-body');
             body.innerHTML = '';
-            if (st.mediaUrl && st.type === 'video') {
+            if (stObj.mediaUrl && stObj.type === 'video') {
                 var vid = document.createElement('video');
-                vid.src = st.mediaUrl;
-                vid.controls = true;
-                vid.autoplay = true;
-                vid.playsInline = true;
+                vid.src = stObj.mediaUrl;
+                vid.controls = true; vid.autoplay = true; vid.playsInline = true;
                 vid.style.cssText = 'max-width:100%;max-height:62vh;border-radius:18px;';
                 body.appendChild(vid);
                 vid.play().catch(function () {});
             }
-            if (st.mediaUrl && st.type === 'image') {
+            if (stObj.mediaUrl && stObj.type === 'image') {
                 var img = document.createElement('img');
-                img.src = st.mediaUrl;
+                img.src = stObj.mediaUrl;
                 body.appendChild(img);
             }
-            if (st.text) {
+            if (stObj.text) {
                 var t = document.createElement('div');
                 t.style.cssText = 'font-size:20px;font-weight:800;';
-                t.innerText = st.text;
+                t.innerText = stObj.text;
                 body.appendChild(t);
             }
-            if (st.songUrl) {
+            if (stObj.songUrl) {
                 var au = document.createElement('audio');
-                au.src = st.songUrl;
-                au.controls = true;
-                au.autoplay = true;
+                au.src = stObj.songUrl; au.controls = true; au.autoplay = true;
                 body.appendChild(au);
                 au.play().catch(function () {});
             }
             viewer.classList.add('open');
-            try { localStorage.setItem('nova_status_seen_' + (st.accountCode || st.name), String(st.createdAtMs || Date.now())); } catch (e) {}
+            try { localStorage.setItem('nova_status_seen_' + (stObj.accountCode || stObj.name), String(stObj.createdAtMs || Date.now())); } catch (e) {}
             var fill = $('nsv-fill');
             var start = Date.now();
             clearInterval(nsvTimer);
@@ -403,9 +416,7 @@
             var songName = prompt('Song name? (leave empty if none)');
             if (songName === null) return;
             var songUrl = '';
-            if (songName) {
-                songUrl = prompt('Paste the song link (mp3)') || '';
-            }
+            if (songName) songUrl = prompt('Paste the song link (mp3)') || '';
             import('./chat-shared.js').then(function (mod) {
                 return mod.addDoc(mod.collection(mod.db, 'novahub_stories'), {
                     uid: localStorage.getItem('nova_uid') || '',
@@ -421,8 +432,7 @@
 
         function addVideoStatus() {
             var inp = document.createElement('input');
-            inp.type = 'file';
-            inp.accept = 'video/*';
+            inp.type = 'file'; inp.accept = 'video/*';
             inp.onchange = function () {
                 var file = inp.files && inp.files[0];
                 if (!file) return;
@@ -446,11 +456,11 @@
             };
             inp.click();
         }
+
         function loadStatusRow() {
             row.innerHTML = '';
             var mine = document.createElement('button');
-            mine.type = 'button';
-            mine.className = 'ns-item';
+            mine.type = 'button'; mine.className = 'ns-item';
             mine.innerHTML = '<span class="ns-ring seen"><span class="ns-face">➕</span></span><span>My Status</span>';
             mine.addEventListener('click', function () {
                 import('./chat-shared.js').then(function (mod) {
@@ -492,36 +502,32 @@
                     if (!byUser[key]) byUser[key] = d;
                 });
                 Object.keys(byUser).forEach(function (key) {
-                    var st = byUser[key];
+                    var stObj = byUser[key];
                     var seenAt = 0;
                     try { seenAt = Number(localStorage.getItem('nova_status_seen_' + key) || 0); } catch (e) {}
-                    var seen = seenAt >= (st.createdAtMs || 0);
+                    var seen = seenAt >= (stObj.createdAtMs || 0);
                     var item = document.createElement('button');
-                    item.type = 'button';
-                    item.className = 'ns-item';
-                    var initial = (st.name || '?').charAt(0).toUpperCase();
+                    item.type = 'button'; item.className = 'ns-item';
+                    var initial = (stObj.name || '?').charAt(0).toUpperCase();
                     item.innerHTML = '<span class="ns-ring' + (seen ? ' seen' : '') + '"><span class="ns-face">' +
-                        (st.songUrl ? '🎵' : initial) + '</span></span><span>' + (st.name || 'Status') + '</span>';
-                    item.addEventListener('click', function () { openStatus(st); loadStatusRow(); });
+                        (stObj.songUrl ? '🎵' : initial) + '</span></span><span>' + (stObj.name || 'Status') + '</span>';
+                    item.addEventListener('click', function () { openStatus(stObj); loadStatusRow(); });
                     row.appendChild(item);
                 });
             }).catch(function () {});
         }
         loadStatusRow();
-        setInterval(loadStatusRow, 60000);
-
     } catch (e) {}
 
-    // ============================================================ v10: STATUS REPLY, SECURITY, MAP
+    // ============================================================ STATUS REPLY, SECURITY, MAP
     try {
-        // Status reply button in viewer
-        var viewer = $('nova-status-viewer');
-        if (viewer && !$('nsv-reply')) {
+        var viewerEl = $('nova-status-viewer');
+        if (viewerEl && !$('nsv-reply')) {
             var replyBar = document.createElement('div');
             replyBar.style.cssText = 'display:flex;gap:8px;padding:12px 14px max(14px,env(safe-area-inset-bottom,14px));background:rgba(0,0,0,.6);';
             replyBar.innerHTML = '<input id="nsv-reply-inp" placeholder="Reply to status..." style="flex:1;padding:12px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;outline:none;">' +
                 '<button type="button" id="nsv-reply" class="ng-btn" style="background:#00a884;padding:12px 18px;">Send</button>';
-            viewer.appendChild(replyBar);
+            viewerEl.appendChild(replyBar);
             $('nsv-reply').addEventListener('click', function () {
                 var txt = $('nsv-reply-inp').value.trim();
                 if (!txt) return;
@@ -540,18 +546,16 @@
             });
         }
 
-        // Security section + Map, inside profile drawer
         var drawer = $('contact-info-drawer');
         if (drawer && !$('di-security')) {
             var group = drawer.querySelector('.info-group') || drawer;
             var secRow = document.createElement('div');
-            secRow.id = 'di-security';
-            secRow.className = 'info-item';
+            secRow.id = 'di-security'; secRow.className = 'info-item';
             secRow.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#10b981;">security</span><span>Security</span></div><div class="info-item-right"><span class="material-icons">chevron_right</span></div>';
             group.appendChild(secRow);
+
             var mapRow = document.createElement('div');
-            mapRow.id = 'di-map';
-            mapRow.className = 'info-item';
+            mapRow.id = 'di-map'; mapRow.className = 'info-item';
             mapRow.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#38bdf8;">map</span><span>Live Map</span></div><div class="info-item-right"><span class="material-icons">chevron_right</span></div>';
             group.appendChild(mapRow);
 
@@ -572,8 +576,7 @@
             var secList = secModal.querySelector('#sec-list');
             secItems.forEach(function (item) {
                 var b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'ng-btn';
+                b.type = 'button'; b.className = 'ng-btn';
                 b.style.cssText = 'text-align:left;padding:14px 16px;font-size:14px;border-radius:14px;background:rgba(255,255,255,.07);';
                 b.innerText = item[0];
                 b.addEventListener('click', function () {
@@ -586,12 +589,11 @@
             var note = document.createElement('div');
             note.style.cssText = 'font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.5;';
             note.innerText = 'Privacy Blur is always on: chat hides when the app goes to background. Chat lock and vanish timer are inside each chat profile.';
-            secModal.querySelector('#sec-list').appendChild(note);
+            secList.appendChild(note);
             secRow.addEventListener('click', function (e) { e.stopPropagation(); secModal.style.display = 'flex'; });
             secModal.querySelector('#sec-close').addEventListener('click', function () { secModal.style.display = 'none'; });
             secModal.addEventListener('click', function (e) { if (e.target === secModal) secModal.style.display = 'none'; });
 
-            // Live Map modal (Google Maps inside the app)
             var mapModal = document.createElement('div');
             mapModal.id = 'nova-map-modal';
             mapModal.style.cssText = 'position:fixed;inset:0;z-index:700;background:#050b14;display:none;flex-direction:column;';
