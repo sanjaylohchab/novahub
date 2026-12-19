@@ -513,6 +513,30 @@ export async function runDeleteEntireChat(roomId, forEveryone) {
 // ============================================================================
 export function initSidebarControls() {
     injectWhatsAppListUI();
+    // Recovery: find my old 1-1 rooms in cloud and offer restore
+    setTimeout(async () => {
+        try {
+            const snap = await getDocs(collection(db, "novahub_all_rooms"));
+            const removed = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]');
+            let changed = false;
+            snap.forEach(d => {
+                const id = d.id;
+                if (!id.startsWith('dm_')) return;
+                const parts = id.slice(3).split('_');
+                if (!parts.includes(state.myAccountCode)) return;
+                if (state.savedRooms.find(r => r.id === id)) return;
+                if (removed.find(r => r.id === id)) return;
+                const peer = parts.find(x => x !== state.myAccountCode) || '';
+                removed.push({ id, name: 'User ' + peer, peerCode: peer, dp: '', locked: false, muted: false, archived: false, timer: 'off' });
+                changed = true;
+            });
+            if (changed) {
+                localStorage.setItem('nova_removed_rooms', JSON.stringify(removed));
+                renderSidebarList();
+                showQuickToast('♻️ Purani chat mili hai — list ke upar se wapas lao');
+            }
+        } catch (e) {}
+    }, 2500);
     const roomActionSheet = $('room-action-sheet');
     const clearModal = $('clear-chat-modal');
     const genericModal = $('generic-modal');
