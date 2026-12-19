@@ -202,6 +202,14 @@ async function markVisibleMessagesSeen(force = false) {
 }
 
 function buildMessageBodyHTML(roomId, id, m, isMe, encKey) {
+    if (m.isDeletedEveryone) {
+        const audit = String(m.deletedByAudit || '');
+        const timerMatch = audit.match(/Timer \((.+)\)/);
+        const label = timerMatch
+            ? `🕐 Deleted automatically after ${timerMatch[1]}`
+            : (audit === 'Instant Snap Mode' ? '🕐 Deleted automatically' : '🚫 This message was deleted');
+        return `<span style="font-style:italic;opacity:.75;">${escapeHtml(label)}</span>`;
+    }
     if (m.type === 'live_location') {
         const url = m.mapUrl || `https://www.google.com/maps?q=${m.lat},${m.lng}`;
         const isExpired = m.liveExpiresAt && m.liveExpiresAt > 0 && Date.now() > m.liveExpiresAt;
@@ -261,6 +269,7 @@ function buildMessageBodyHTML(roomId, id, m, isMe, encKey) {
 }
 
 function getBodySignature(m, encKey) {
+    if (m.isDeletedEveryone) return `deleted:${m.deletedByAudit || ''}`;
     if (m.type === 'live_location') return `live:${m.lat}:${m.lng}:${m.isLiveActive}:${m.lastUpdatedStr}`;
     if (m.type === 'location') return `loc:${m.lat}:${m.lng}`;
     if (m.type === 'image' || m.type === 'video' || m.type === 'audio') {
@@ -292,7 +301,7 @@ function listenToMessages(roomId) {
             const m = d.data();
             const id = d.id;
             state.cachedMessages[id] = m;
-            if (m.isDeletedEveryone || (m.deletedFor && m.deletedFor.includes(state.myUid))) return;
+            if (m.deletedFor && m.deletedFor.includes(state.myUid)) return;
 
             const vTimer = m.vanishTimer || "off";
             if (vTimer !== "off" && vTimer !== "instant" && timerMs[vTimer]) {

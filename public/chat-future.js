@@ -19,7 +19,7 @@
         '.chat-input-bar{background:rgba(10,18,32,.78) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid rgba(0,242,254,.14) !important;}',
         '.msg-input{background:rgba(255,255,255,.07) !important;border:1px solid rgba(255,255,255,.12) !important;border-radius:999px !important;}',
         /* Gradient bubbles */
-        '.msg-wrap.me .msg-bubble{background:linear-gradient(135deg,#00a884,#0ea5e9) !important;color:#fff !important;border-radius:18px 18px 4px 18px !important;box-shadow:0 6px 18px rgba(0,168,132,.35) !important;}',
+        '/* premium-list-polish */ .chat-item{padding:13px 14px !important;} .chat-item-name{font-size:16px !important;font-weight:700 !important;} .wa-unread-badge{background:#22c55e !important;color:#fff !important;border-radius:999px !important;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;} .msg-wrap.me .msg-bubble{background:linear-gradient(135deg,#00a884,#0ea5e9) !important;color:#fff !important;border-radius:18px 18px 4px 18px !important;box-shadow:0 6px 18px rgba(0,168,132,.35) !important;}',
         '.msg-wrap:not(.me) .msg-bubble{background:rgba(255,255,255,.08) !important;border:1px solid rgba(255,255,255,.10) !important;border-radius:18px 18px 18px 4px !important;backdrop-filter:blur(10px);}',
         '.msg-bubble{transition:transform .15s ease;}',
         '.msg-bubble:active{transform:scale(.98);}',

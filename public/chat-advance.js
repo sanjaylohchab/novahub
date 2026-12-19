@@ -49,11 +49,11 @@
             '.na-vn-speed:active{transform:scale(.93);}',
             '#na-wall-modal{position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:9997;display:none;align-items:flex-end;justify-content:center;}',
             '#na-wall-modal.open{display:flex;}',
-            '.na-wall-sheet{width:100%;max-width:480px;background:rgba(15,23,34,.97);border-top:1px solid rgba(255,255,255,.14);border-radius:24px 24px 0 0;padding:16px 14px max(18px,env(safe-area-inset-bottom,18px));color:#f8fafc;animation:naSlideUp .2s ease-out;}',
+            '.na-wall-sheet{width:100%;max-width:480px;max-height:92dvh;display:flex;flex-direction:column;background:rgba(15,23,34,.97);border-top:1px solid rgba(255,255,255,.14);border-radius:24px 24px 0 0;padding:16px 14px max(18px,env(safe-area-inset-bottom,18px));color:#f8fafc;animation:naSlideUp .2s ease-out;}',
             'body.light-mode .na-wall-sheet{background:#fff;color:#0f172a;}',
             '@keyframes naSlideUp{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}',
-            '.na-wall-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px;}',
-            '.na-wall-opt{border:2px solid rgba(128,128,128,.35);border-radius:14px;height:74px;cursor:pointer;color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:flex-end;padding:6px;text-align:left;text-shadow:0 1px 3px rgba(0,0,0,.8);transition:transform .13s ease,border-color .13s;}',
+            '.na-wall-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;overflow-y:auto;max-height:58dvh;padding-bottom:6px;}',
+            '.na-wall-opt{border:2px solid rgba(128,128,128,.35);border-radius:18px;height:168px;cursor:pointer;color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:flex-end;padding:6px;text-align:left;text-shadow:0 1px 3px rgba(0,0,0,.8);transition:transform .13s ease,border-color .13s;}',
             '.na-wall-opt:active{transform:scale(.95);}',
             '.na-wall-opt.active{border-color:#00c9a7;box-shadow:0 0 0 2px rgba(0,201,167,.35);}',
             '#na-scroll-down{position:absolute;right:14px;bottom:72px;z-index:38;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.15);background:rgba(15,23,34,.88);color:#e2e8f0;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4);}',
@@ -336,10 +336,10 @@
         var titleWrap = document.createElement('div');
         var title = document.createElement('div');
         title.style.cssText = 'font-size:16px;font-weight:800;';
-        title.textContent = '🖼️ Chat Wallpaper';
+        title.textContent = 'Wallpaper';
         var sub = document.createElement('div');
         sub.style.cssText = 'font-size:11.5px;color:#94a3b8;margin-top:2px;';
-        sub.textContent = 'Both phones lagega, har chat ke liye alag.';
+        sub.textContent = 'You set this wallpaper for everyone';
         titleWrap.appendChild(title); titleWrap.appendChild(sub);
         var closeBtn = document.createElement('button');
         closeBtn.type = 'button'; closeBtn.textContent = '✕';
@@ -347,6 +347,16 @@
         closeBtn.addEventListener('click', function () { modal.classList.remove('open'); });
         head.appendChild(titleWrap); head.appendChild(closeBtn);
         sheet.appendChild(head);
+        var topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex;justify-content:space-around;padding:8px 0 4px;';
+        topRow.innerHTML =
+            '<button type="button" id="na-wall-photos" style="background:none;border:none;color:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;"><span style="width:58px;height:44px;border-radius:999px;background:rgba(128,128,128,.18);display:flex;align-items:center;justify-content:center;font-size:20px;">🌸</span>Photos</button>' +
+            '<button type="button" id="na-wall-color" style="background:none;border:none;color:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;"><span style="width:58px;height:44px;border-radius:999px;background:linear-gradient(135deg,#38bdf8,#2563eb);display:flex;align-items:center;justify-content:center;font-size:20px;">🎨</span>Color</button>';
+        sheet.appendChild(topRow);
+        var feat = document.createElement('div');
+        feat.style.cssText = 'font-size:15px;font-weight:800;margin:10px 2px 2px;';
+        feat.textContent = 'Featured';
+        sheet.appendChild(feat);
         var grid = document.createElement('div');
         grid.className = 'na-wall-grid';
         WALLPAPERS.forEach(function (w) {
@@ -373,6 +383,43 @@
             if (e.target === modal) modal.classList.remove('open');
         });
         document.body.appendChild(modal);
+        var photoBtn = $('na-wall-photos');
+        if (photoBtn) photoBtn.addEventListener('click', function () {
+            var inp = document.createElement('input');
+            inp.type = 'file';
+            inp.accept = 'image/*';
+            inp.onchange = function () {
+                var file = inp.files && inp.files[0];
+                if (!file) return;
+                var img = new Image();
+                img.onload = function () {
+                    var cv = document.createElement('canvas');
+                    var scale = Math.min(1, 720 / img.width);
+                    cv.width = Math.round(img.width * scale);
+                    cv.height = Math.round(img.height * scale);
+                    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+                    var url = cv.toDataURL('image/jpeg', 0.72);
+                    msgsBox.style.backgroundImage = 'url(' + url + ')';
+                    msgsBox.style.backgroundSize = 'cover';
+                    msgsBox.style.backgroundPosition = 'center';
+                    lsSet('nova_photo_wall_' + roomKey(), url);
+                    modal.classList.remove('open');
+                    toast('🖼️ Photo wallpaper set');
+                };
+                img.src = URL.createObjectURL(file);
+            };
+            inp.click();
+        });
+        var colorBtn = $('na-wall-color');
+        if (colorBtn) colorBtn.addEventListener('click', function () {
+            var c = prompt('Colour ka naam ya code likho, jaise: navy, maroon, #123456');
+            if (!c) return;
+            msgsBox.style.backgroundImage = '';
+            msgsBox.style.backgroundColor = c.trim();
+            lsSet('nova_color_wall_' + roomKey(), c.trim());
+            modal.classList.remove('open');
+            toast('🎨 Colour wallpaper set');
+        });
     });
 
     // ============================================== 3. VOICE-NOTE SPEED ====

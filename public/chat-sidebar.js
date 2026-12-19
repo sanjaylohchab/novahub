@@ -228,6 +228,7 @@ function openRoomActionSheet(roomId) {
     $('ras-room-name').innerText = r.name || 'Private Chat';
     $('ras-room-sub').innerText = `ID: ${r.peerCode || 'Private'}${r.muted ? ' • Muted' : ''}${r.archived ? ' • Archived' : ''}${r.locked ? ' • Locked' : ''}`;
 
+    if ($('ras-fav-txt')) $('ras-fav-txt').innerText = r.favourite ? 'Remove from Favourites' : 'Add to Favourites';
     $('ras-mute-ico').innerText = r.muted ? 'notifications_active' : 'notifications_off';
     $('ras-mute-txt').innerText = r.muted ? 'Unmute Notifications' : 'Mute Notifications';
     $('ras-mute-desc').innerText = r.muted ? 'Notification & sound wapas chalu karein' : 'Is chat ki notification & sound band karein';
@@ -294,7 +295,7 @@ export function renderSidebarList() {
         return state.showingArchivedView ? !!r.archived : !r.archived;
     });
 
-    visibleRooms.sort((a, b) => (state.roomSummaries[b.id]?.lastMs || 0) - (state.roomSummaries[a.id]?.lastMs || 0));
+    visibleRooms.sort((a, b) => ((b.favourite?1:0)-(a.favourite?1:0)) || ((state.roomSummaries[b.id]?.lastMs || 0) - (state.roomSummaries[a.id]?.lastMs || 0)));
 
     if (visibleRooms.length === 0) {
         const emptyText = state.showingArchivedView
@@ -331,7 +332,7 @@ export function renderSidebarList() {
             <div class="avatar" style="${r.dp ? `background-image:url(${r.dp})` : ''}">${r.dp ? '' : escapeHtml(init)}<div class="online-dot"></div></div>
             <div class="chat-item-info">
                 <div class="chat-item-top">
-                    <span class="chat-item-name">${escapeHtml(r.name)} ${tBadge} ${lockBadge}</span>
+                    <span class="chat-item-name">${escapeHtml(r.name)} ${r.favourite ? '<span style="color:#ec4899;font-size:12px;">♥</span>' : ''} ${tBadge} ${lockBadge}</span>
                     <span class="wa-chat-time ${hasUnread ? 'unread' : ''}">${escapeHtml(sum.lastTime || '')}</span>
                 </div>
                 <div class="wa-bottom-row">
@@ -350,11 +351,50 @@ export function renderSidebarList() {
             openRoomActionSheet(r.id);
         });
 
+        let swipedOpen = false;
         div.addEventListener('click', () => {
+            if (swipedOpen) { swipedOpen = false; div.style.transform = ''; return; }
             if (r.locked && $('pin-search-input')) $('pin-search-input').value = '';
             hooks.selectRoom?.(r.id, true);
         });
-        area.appendChild(div);
+        // WhatsApp-style swipe left: More + Archive behind the chat row
+        const swipeWrap = document.createElement('div');
+        swipeWrap.style.cssText = 'position:relative;overflow:hidden;';
+        const actions = document.createElement('div');
+        actions.style.cssText = 'position:absolute;right:0;top:0;bottom:0;display:flex;';
+        actions.innerHTML = `
+            <button type="button" class="sw-more" style="width:76px;border:none;background:#64748b;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">•••<br>More</button>
+            <button type="button" class="sw-archive" style="width:84px;border:none;background:#16a34a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">🗄️<br>${r.archived ? 'Unarchive' : 'Archive'}</button>`;
+        div.style.cssText += ';position:relative;z-index:1;transition:transform .18s ease;background:var(--bg-main,#0b141a);touch-action:pan-y;';
+        swipeWrap.appendChild(actions);
+        swipeWrap.appendChild(div);
+        let touchX = null;
+        div.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+        div.addEventListener('touchmove', (e) => {
+            if (touchX === null) return;
+            const dx = e.touches[0].clientX - touchX;
+            if (dx < 0) div.style.transform = `translateX(${Math.max(dx, -160)}px)`;
+        }, { passive: true });
+        div.addEventListener('touchend', (e) => {
+            if (touchX === null) return;
+            const dx = e.changedTouches[0].clientX - touchX;
+            touchX = null;
+            if (dx < -55) { swipedOpen = true; div.style.transform = 'translateX(-160px)'; }
+            else { swipedOpen = false; div.style.transform = ''; }
+        }, { passive: true });
+        actions.querySelector('.sw-more').addEventListener('click', (e) => {
+            e.stopPropagation(); swipedOpen = false; div.style.transform = '';
+            openRoomActionSheet(r.id);
+        });
+        actions.querySelector('.sw-archive').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            r.archived = !r.archived;
+            await syncAccountToCloud();
+            renderActiveStrip();
+            renderSidebarList();
+            showQuickToast(r.archived ? `📦 ${r.name} archived` : `📤 ${r.name} unarchived`);
+        });
+        area.appendChild(swipeWrap);
     });
 }
 
@@ -454,6 +494,25 @@ export function initSidebarControls() {
         if (e.target === roomActionSheet) closeLayer(roomActionSheet);
     });
 
+    if (!$('ras-fav-btn')) {
+        const favBtn = document.createElement('button');
+        favBtn.type = 'button';
+        favBtn.id = 'ras-fav-btn';
+        favBtn.className = $('ras-mute-btn') ? $('ras-mute-btn').className : '';
+        favBtn.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;background:none;border:none;color:inherit;font-size:14.5px;font-weight:600;cursor:pointer;text-align:left;';
+        favBtn.innerHTML = '<span class="material-icons" style="color:#ec4899;">favorite</span><span id="ras-fav-txt">Add to Favourites</span>';
+        const muteBtn = $('ras-mute-btn');
+        if (muteBtn && muteBtn.parentElement) muteBtn.parentElement.insertBefore(favBtn, muteBtn.nextSibling);
+        favBtn.addEventListener('click', async () => {
+            const r = state.savedRooms.find(x => x.id === state.actionTargetRoomId);
+            closeLayer(roomActionSheet);
+            if (!r) return;
+            r.favourite = !r.favourite;
+            await syncAccountToCloud();
+            renderSidebarList();
+            showQuickToast(r.favourite ? `♥ ${r.name} added to Favourites` : `${r.name} removed from Favourites`);
+        });
+    }
     bindClick('ras-mute-btn', async () => {
         const r = state.savedRooms.find(x => x.id === state.actionTargetRoomId);
         closeLayer(roomActionSheet);
