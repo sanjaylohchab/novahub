@@ -320,8 +320,8 @@ function initSyncedChatThemes() {
             card.innerHTML = `
                 <span class="nt-check">✓</span>
                 <div class="nt-preview-row" style="margin-top:26px;">
-                    <div class="nt-b-other" style="height:16px;border-radius:10px;"></div>
-                    <div class="nt-b-me" style="background:${t.bubblePreview};height:18px;border-radius:10px;"></div>
+                    <div class="nt-b-other" style="height:auto;border-radius:10px 10px 10px 2px;padding:3px 8px;font-size:10px;color:#111b21;background:#fff;width:auto;">Hello</div>
+                    <div class="nt-b-me" style="background:${t.bubblePreview};height:auto;border-radius:10px 10px 2px 10px;padding:3px 8px;font-size:10px;color:#fff;width:auto;">Hi there</div>
                 </div>
                 <div class="nt-meta" style="margin-top:auto;">
                     <span class="nt-name">${t.name}</span>
