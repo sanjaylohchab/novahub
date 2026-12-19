@@ -118,6 +118,15 @@ export const CHAT_THEMES = [
         meBorder: "rgba(248,113,113,0.38)",
         otherBubble: "rgba(38, 18, 22, 0.92)"
     }
+    ,{ id:"palm", name:"Palm Beach", tag:"Nature", cat:"Nature", bgPreview:"linear-gradient(180deg,#67e8f9,#a7f3d0)", bubblePreview:"#f97316", bgCss:"linear-gradient(180deg,#164e63,#052e2b)", meBubble:"linear-gradient(135deg,#f97316,#ea580c)", meBorder:"rgba(249,115,22,.4)", otherBubble:"rgba(8,47,73,.9)" },
+    { id:"dune", name:"Desert Dune", tag:"Nature", cat:"Nature", bgPreview:"linear-gradient(180deg,#c4b5fd,#fdba74)", bubblePreview:"#a855f7", bgCss:"linear-gradient(180deg,#2e1065,#431407)", meBubble:"linear-gradient(135deg,#a855f7,#7c3aed)", meBorder:"rgba(168,85,247,.4)", otherBubble:"rgba(46,16,101,.9)" },
+    { id:"snow", name:"Minimal White", tag:"Minimal", cat:"Minimal", bgPreview:"#f8fafc", bubblePreview:"#111827", bgCss:"#f1f5f9", meBubble:"#111827", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"skyblue", name:"Minimal Blue", tag:"Minimal", cat:"Minimal", bgPreview:"#eff6ff", bubblePreview:"#2563eb", bgCss:"#e0f2fe", meBubble:"#2563eb", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"blush", name:"Minimal Pink", tag:"Minimal", cat:"Minimal", bgPreview:"#fdf2f8", bubblePreview:"#f9a8d4", bgCss:"#fce7f3", meBubble:"#ec4899", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"doodle", name:"Doodle Cream", tag:"Doodle", cat:"Doodle", bgPreview:"radial-gradient(rgba(180,140,80,.35) 2px,transparent 2.5px),#f5eedd", bubblePreview:"#84cc16", bgCss:"radial-gradient(rgba(180,140,80,.25) 2px,transparent 2.5px),#efe6d0", meBubble:"#65a30d", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"doodlepink", name:"Doodle Pink", tag:"Doodle", cat:"Doodle", bgPreview:"radial-gradient(rgba(236,72,153,.3) 2px,transparent 2.5px),#fdf2f8", bubblePreview:"#7c3aed", bgCss:"radial-gradient(rgba(236,72,153,.2) 2px,transparent 2.5px),#fbe7f1", meBubble:"#7c3aed", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"hologram", name:"Hologram", tag:"Live", cat:"Live", bgPreview:"linear-gradient(135deg,#fbcfe8,#a5f3fc,#ddd6fe)", bubblePreview:"#6366f1", bgCss:"linear-gradient(160deg,#1e1b4b,#0e7490)", meBubble:"linear-gradient(135deg,#6366f1,#06b6d4)", meBorder:"rgba(99,102,241,.4)", otherBubble:"rgba(30,27,75,.9)" }
+
 ];
 
 function initSyncedChatThemes() {
@@ -160,7 +169,7 @@ function initSyncedChatThemes() {
         }
         #nova-theme-modal.open { display: flex; }
         .nt-sheet {
-            width: 100%; max-width: 480px; max-height: 78dvh;
+            width: 100%; max-width: 480px; max-height: 92dvh;
             background: rgba(15, 23, 34, 0.96);
             border-top: 1px solid rgba(255,255,255,0.14);
             border-radius: 24px 24px 0 0; padding: 16px 14px max(18px, env(safe-area-inset-bottom, 18px));
@@ -184,6 +193,16 @@ function initSyncedChatThemes() {
             width: 32px; height: 32px; border-radius: 50%; border: none;
             background: rgba(255,255,255,0.1); color: inherit; font-size: 18px; cursor: pointer;
         }
+        .nt-top3{display:flex;justify-content:space-around;padding:6px 0 2px;}
+        .nt-top3 button{background:none;border:none;color:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;}
+        .nt-top-ico{width:58px;height:44px;border-radius:999px;background:rgba(128,128,128,.18);display:flex;align-items:center;justify-content:center;font-size:20px;}
+        .nt-bubbles{display:flex;gap:10px;justify-content:center;padding:8px 0;}
+        .nt-bubbles button{width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;}
+        .nt-scroll{overflow-y:auto;padding-right:2px;}
+        .nt-cat{font-size:15px;font-weight:800;margin:14px 2px 8px;}
+        .nt-row{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;}
+        .nt-row::-webkit-scrollbar{display:none;}
+        .nt-row .nt-card{flex:0 0 118px;height:196px;justify-content:flex-start;}
         .nt-grid {
             display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
             overflow-y: auto; padding-right: 2px;
@@ -234,12 +253,18 @@ function initSyncedChatThemes() {
         <div class="nt-sheet">
             <div class="nt-head">
                 <div>
-                    <div class="nt-title">🎨 Chat Theme</div>
-                    <div class="nt-sub">Applies to this chat on both phones in real time</div>
+                    <div class="nt-title">Chat theme</div>
+                    <div class="nt-sub">You set this theme for everyone</div>
                 </div>
                 <button type="button" class="nt-close" id="nt-close-btn">✕</button>
             </div>
-            <div class="nt-grid" id="nt-grid"></div>
+            <div class="nt-top3">
+                <button type="button" id="nt-btn-bubble"><span class="nt-top-ico">💬</span>Chat bubble</button>
+                <button type="button" id="nt-btn-wall"><span class="nt-top-ico">🖼️</span>Wallpaper</button>
+                <button type="button" id="nt-btn-ai"><span class="nt-top-ico">✨</span>Use AI</button>
+            </div>
+            <div class="nt-bubbles" id="nt-bubbles" style="display:none;"></div>
+            <div class="nt-scroll" id="nt-grid"></div>
         </div>
     `;
     document.body.appendChild(modal);
@@ -286,27 +311,84 @@ function initSyncedChatThemes() {
         }
     }
 
-    // Populate 10 Theme Cards
+    // Populate theme cards by category, WhatsApp style
     const grid = $('nt-grid');
-    CHAT_THEMES.forEach(t => {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'nt-card';
-        card.setAttribute('data-theme-id', t.id);
-        card.style.background = t.bgPreview;
-        card.innerHTML = `
-            <span class="nt-check">✓</span>
-            <div class="nt-preview-row">
-                <div class="nt-b-other"></div>
-                <div class="nt-b-me" style="background:${t.bubblePreview};"></div>
-            </div>
-            <div class="nt-meta">
-                <span class="nt-name">${t.name}</span>
-                <span class="nt-tag">${t.tag}</span>
-            </div>
-        `;
-        card.addEventListener('click', () => selectThemeForCurrentRoom(t.id));
-        grid.appendChild(card);
+    const CATS = ['Featured', 'Nature', 'Live', 'Minimal', 'Doodle'];
+    CATS.forEach(cat => {
+        const items = CHAT_THEMES.filter(t => cat === 'Featured' ? !t.cat : t.cat === cat);
+        if (!items.length) return;
+        const h = document.createElement('div');
+        h.className = 'nt-cat';
+        h.textContent = cat;
+        grid.appendChild(h);
+        const row = document.createElement('div');
+        row.className = 'nt-row';
+        items.forEach(t => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'nt-card';
+            card.setAttribute('data-theme-id', t.id);
+            card.style.background = t.bgPreview;
+            card.innerHTML = `
+                <span class="nt-check">✓</span>
+                <div class="nt-preview-row" style="margin-top:26px;">
+                    <div class="nt-b-other" style="height:16px;border-radius:10px;"></div>
+                    <div class="nt-b-me" style="background:${t.bubblePreview};height:18px;border-radius:10px;"></div>
+                </div>
+                <div class="nt-meta" style="margin-top:auto;">
+                    <span class="nt-name">${t.name}</span>
+                </div>
+            `;
+            card.addEventListener('click', () => selectThemeForCurrentRoom(t.id));
+            row.appendChild(card);
+        });
+        grid.appendChild(row);
+    });
+
+    // Top buttons: bubble colours, wallpaper screen, AI gradient
+    const BUBBLE_COLORS = ['#00a884', '#2563eb', '#7c3aed', '#ec4899', '#f97316', '#111827', '#dc2626', '#0891b2'];
+    const bubblesBox = $('nt-bubbles');
+    BUBBLE_COLORS.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.style.background = c;
+        b.title = 'Bubble colour';
+        b.addEventListener('click', () => {
+            let stEl = document.getElementById('nova-bubble-override');
+            if (!stEl) { stEl = document.createElement('style'); stEl.id = 'nova-bubble-override'; document.head.appendChild(stEl); }
+            stEl.textContent = `#chat-view .msg-wrap.me .msg-bubble{background:${c} !important;color:#fff !important;}`;
+            localStorage.setItem('nova_bubble_color', c);
+            showQuickToast('💬 Bubble colour set');
+        });
+        bubblesBox.appendChild(b);
+    });
+    const savedBubble = localStorage.getItem('nova_bubble_color');
+    if (savedBubble) {
+        const stEl = document.createElement('style');
+        stEl.id = 'nova-bubble-override';
+        stEl.textContent = `#chat-view .msg-wrap.me .msg-bubble{background:${savedBubble} !important;color:#fff !important;}`;
+        document.head.appendChild(stEl);
+    }
+    bindClick('nt-btn-bubble', () => {
+        bubblesBox.style.display = bubblesBox.style.display === 'none' ? 'flex' : 'none';
+    });
+    bindClick('nt-btn-wall', () => {
+        modal.classList.remove('open');
+        const w = document.getElementById('na-wall-modal');
+        if (w) w.classList.add('open');
+        else showQuickToast('Wallpaper: profile par tap karke Chat Wallpaper kholo');
+    });
+    bindClick('nt-btn-ai', () => {
+        const word = prompt('✨ Describe your wallpaper, jaise: sunset, ocean, royal night');
+        if (!word) return;
+        let hash = 0;
+        for (let i = 0; i < word.length; i++) hash = (hash * 31 + word.charCodeAt(i)) % 360;
+        const css = `radial-gradient(circle at 80% 10%, hsla(${(hash + 60) % 360},90%,65%,.45), transparent 55%), linear-gradient(165deg, hsl(${hash},70%,16%), hsl(${(hash + 40) % 360},75%,8%))`;
+        const box = document.getElementById('msgs-container');
+        if (box) { box.style.backgroundImage = css; box.style.backgroundSize = ''; }
+        localStorage.setItem('nova_ai_wall_' + (state.currentRoom || ''), css);
+        modal.classList.remove('open');
+        showQuickToast('✨ AI wallpaper ready: ' + word);
     });
 
     function openThemeModal() {
@@ -338,7 +420,7 @@ function initSyncedChatThemes() {
         const row = document.createElement('div');
         row.id = 'di-chat-theme';
         row.className = 'nova-drawer-extra-row';
-        row.innerHTML = `<span class="material-icons" style="color:#a855f7;">palette</span><span>Chat Theme (10 Synced Themes)</span>`;
+        row.innerHTML = `<span class="material-icons" style="color:#a855f7;">palette</span><span>Chat Theme</span>`;
         row.onclick = () => {
             drawer.classList.remove('open');
             drawer.style.display = 'none';
