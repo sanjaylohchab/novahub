@@ -784,6 +784,7 @@
             // bubble part
             var css = '';
             if (look.bubbleColor && look.bubbleColor !== 'default') {
+                look.bubbleColor = look.bubbleColor.replace(/#f97316|#ea580c/gi, '#9a3412').replace(/#ec4899|#db2777/gi, '#9d174d');
                 css += '#chat-view .msg-wrap.me .msg-bubble{background:' + look.bubbleColor + ' !important;color:#fff !important;}';
             }
             if (look.bubbleDesign && DESIGNS[look.bubbleDesign]) {
