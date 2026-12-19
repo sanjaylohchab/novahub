@@ -844,4 +844,84 @@
         applyLook();
         setInterval(function () { guard('look-room', applyLook); }, 3000);
     });
+
+    // ================================================= 9. TYPING + WAVEFORM
+    guard('typing-wave', function () {
+        var style = document.createElement('style');
+        style.textContent =
+            '.na-typing{display:none;align-self:flex-start;background:#202c33;color:#e9edef;border-radius:16px 16px 16px 4px;padding:10px 14px;margin:2px 0;gap:4px;align-items:center;}' +
+            'body.light-mode .na-typing{background:#fff;color:#111b21;box-shadow:0 1px 1px rgba(0,0,0,.13);}' +
+            '.na-typing.show{display:inline-flex;}' +
+            '.na-typing i{width:7px;height:7px;border-radius:50%;background:#8696a0;display:block;animation:naBounce 1.2s infinite;}' +
+            '.na-typing i:nth-child(2){animation-delay:.15s}.na-typing i:nth-child(3){animation-delay:.3s}' +
+            '@keyframes naBounce{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}' +
+            '.na-wave{display:flex;align-items:center;gap:2px;height:30px;margin:2px 0;}' +
+            '.na-wave i{width:3px;border-radius:2px;background:currentColor;opacity:.45;display:block;}' +
+            '.na-wave.playing i{opacity:.95;}';
+        document.head.appendChild(style);
+        var typingEl = document.createElement('div');
+        typingEl.className = 'na-typing';
+        typingEl.innerHTML = '<i></i><i></i><i></i>';
+        var lastTypingSent = 0;
+        var typingRoom = '';
+        var typingUnsub = null;
+        function ensureTypingEl() {
+            if (msgsBox && typingEl.parentElement !== msgsBox) msgsBox.appendChild(typingEl);
+        }
+        setInterval(function () {
+            ensureTypingEl();
+            var room = roomKey();
+            if (!room || room === 'default' || room === typingRoom) return;
+            typingRoom = room;
+            import('./chat-shared.js').then(function (mod) {
+                if (typingUnsub) typingUnsub();
+                typingUnsub = mod.onSnapshot(mod.doc(mod.db, 'novahub_all_rooms', room), function (snap) {
+                    var d = snap.exists() ? snap.data() : null;
+                    var me = lsGet('nova_account_code') || '';
+                    var show = d && d.typingBy && d.typingBy !== me && (Date.now() - (d.typingAt || 0) < 4000);
+                    ensureTypingEl();
+                    typingEl.classList.toggle('show', !!show);
+                    if (show) msgsBox.scrollTop = msgsBox.scrollHeight;
+                }, function () {});
+            }).catch(function () {});
+        }, 1500);
+        document.addEventListener('input', function (e) {
+            if (!e.target || e.target.id !== 'msg-input') return;
+            var now = Date.now();
+            if (now - lastTypingSent < 2500) return;
+            lastTypingSent = now;
+            var room = roomKey();
+            if (!room || room === 'default') return;
+            import('./chat-shared.js').then(function (mod) {
+                return mod.setDoc(mod.doc(mod.db, 'novahub_all_rooms', room), {
+                    typingBy: lsGet('nova_account_code') || '',
+                    typingAt: Date.now()
+                }, { merge: true });
+            }).catch(function () {});
+        });
+        // Voice waveform bars next to every audio player
+        setInterval(function () {
+            guard('wave', function () {
+                msgsBox.querySelectorAll('.msg-body audio').forEach(function (audio) {
+                    if (audio.getAttribute('data-na-wave')) return;
+                    audio.setAttribute('data-na-wave', '1');
+                    var wave = document.createElement('div');
+                    wave.className = 'na-wave';
+                    var seed = (audio.src || '').length;
+                    for (var i = 0; i < 28; i++) {
+                        var bar = document.createElement('i');
+                        var h = 6 + Math.abs(Math.sin(seed + i * 1.7)) * 20;
+                        bar.style.height = h + 'px';
+                        wave.appendChild(bar);
+                    }
+                    audio.parentNode.insertBefore(wave, audio);
+                    audio.addEventListener('play', function () { wave.classList.add('playing'); });
+                    audio.addEventListener('pause', function () { wave.classList.remove('playing'); });
+                    audio.addEventListener('ended', function () { wave.classList.remove('playing'); });
+                });
+            });
+        }, 2000);
+        window.addEventListener('offline', function () { toast('📴 Offline — message queue mein hai'); });
+        window.addEventListener('online', function () { toast('✅ Online — queued message bhej diye'); });
+    });
 })();

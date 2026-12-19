@@ -300,6 +300,10 @@ function listenToMessages(roomId) {
         snap.forEach(d => {
             const m = d.data();
             const id = d.id;
+            m.__pending = d.metadata.hasPendingWrites;
+            if (!isMyMessage(m) && !m.deliveredStatus && !m.isDeletedEveryone) {
+                updateDoc(doc(db, roomId, id), { deliveredStatus: true, deliveredMs: Date.now() }).catch(() => {});
+            }
             state.cachedMessages[id] = m;
             if (m.deletedFor && m.deletedFor.includes(state.myUid)) return;
 
@@ -340,7 +344,10 @@ function listenToMessages(roomId) {
             const isMe = isMyMessage(m);
             const starIcon = (m.starredBy && m.starredBy.includes(state.myUid)) ? `<span class="material-icons" style="font-size:12px; color:#eab308;">star</span>` : '';
             const tick = isMe
-                ? (m.seenStatus ? `<span class="material-icons seen-tick read">done_all</span>` : `<span class="material-icons seen-tick">check</span>`)
+                ? (m.__pending ? `<span class="material-icons seen-tick" title="Sending">schedule</span>`
+                    : m.seenStatus ? `<span class="material-icons seen-tick read" style="color:#53bdeb;">done_all</span>`
+                    : m.deliveredStatus ? `<span class="material-icons seen-tick">done_all</span>`
+                    : `<span class="material-icons seen-tick">check</span>`)
                 : '';
             const metaHtml = `${starIcon} ${m.isEdited ? 'Edited' : ''} <span>${m.shortTime || ''}</span> ${tick}`;
             const reactTxt = (m.reactions && Object.keys(m.reactions).length > 0) ? Object.values(m.reactions).join(' ') : '';
@@ -359,11 +366,7 @@ function listenToMessages(roomId) {
 
                 const bub = document.createElement('div');
                 bub.className = 'msg-bubble';
-                if (!isMe) {
-                    const sEl = document.createElement('div');
-                    sEl.className = 'msg-sender'; sEl.innerText = m.name || '';
-                    bub.appendChild(sEl);
-                }
+                // 1-1 chat: sender name not shown (clean WhatsApp look)
                 if (m.replyTo) {
                     const qEl = document.createElement('div');
                     qEl.className = 'msg-quote'; qEl.innerHTML = `<b>${escapeHtml(m.replyTo.name)}</b><br>${escapeHtml(m.replyTo.text)}`;

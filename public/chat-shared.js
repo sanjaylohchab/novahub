@@ -5,7 +5,7 @@ import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebase
 import {
     initializeFirestore, getFirestore, doc, setDoc, getDoc, getDocs,
     updateDoc, deleteDoc, deleteField, onSnapshot, collection, addDoc,
-    query, orderBy, limit, limitToLast, serverTimestamp
+    query, orderBy, limit, limitToLast, serverTimestamp, persistentLocalCache, persistentMultipleTabManager
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
@@ -58,7 +58,7 @@ export const timerMs = {
 
 export const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 let _db;
-try { _db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, "default"); }
+try { _db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }, "default"); }
 catch (e) { _db = getFirestore(app, "default"); }
 export const db = _db;
 export const storage = getStorage(app);
