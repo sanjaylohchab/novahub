@@ -281,8 +281,12 @@
                     ? 'radial-gradient(rgba(120,100,70,.14) 1.2px,transparent 1.3px)' : '';
                 msgsBox.style.backgroundSize = light ? '22px 22px' : '';
             } else {
-                msgsBox.style.backgroundImage = w.css || '';
-                msgsBox.style.backgroundSize = w.size || '';
+                var light2 = document.body.classList.contains('light-mode');
+                var dim = light2
+                    ? 'linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.28))'
+                    : 'linear-gradient(rgba(0,0,0,.38),rgba(0,0,0,.38))';
+                msgsBox.style.backgroundImage = dim + (w.css ? ',' + w.css : '');
+                msgsBox.style.backgroundSize = 'auto' + (w.size ? ',' + w.size : '');
                 msgsBox.style.backgroundColor = w.color || '';
             }
             document.querySelectorAll('.na-wall-opt').forEach(function (el) {
@@ -378,7 +382,7 @@
             opt.style.backgroundImage = w.css || 'linear-gradient(160deg,#1e293b,#0d1522)';
             opt.style.backgroundSize = w.size || '';
             opt.style.backgroundColor = w.color || '#0d1522';
-            opt.textContent = w.name;
+            opt.innerHTML = '<span style="background:rgba(0,92,75,.92);color:#fff;border-radius:10px 10px 2px 10px;padding:3px 8px;font-size:10px;align-self:flex-end;margin-bottom:auto;">Hello</span><span>' + w.name + '</span>'; opt.style.flexDirection='column'; opt.style.alignItems='stretch';
             opt.addEventListener('click', function () {
                 if (window.NovaLook) window.NovaLook.setWallpaper(w.id);
                 else { lsSet('nova_adv_wall_' + roomKey(), w.id); pushWallpaper(roomKey(), w.id); applyWallpaper(); }
@@ -755,11 +759,11 @@
     // Wallpaper = background only. Bubble = bubble only (colour + design).
     guard('look', function () {
         var DESIGNS = {
-            whatsapp: 'border-radius:12px 12px 2px 12px;',
+            whatsapp: 'border-radius:18px 18px 4px 18px;',
             round: 'border-radius:22px;',
             square: 'border-radius:6px;',
-            glass: 'border-radius:18px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:.92;',
-            outline: 'border-radius:16px;background:transparent !important;border:2px solid currentColor;'
+            glass: 'border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);',
+            outline: 'border-radius:16px;border:2px solid rgba(255,255,255,.65);'
         };
         function lookKey(room) { return 'nova_look_' + room; }
         function getLook(room) {
@@ -784,7 +788,7 @@
             }
             if (look.bubbleDesign && DESIGNS[look.bubbleDesign]) {
                 css += '#chat-view .msg-wrap.me .msg-bubble{' + DESIGNS[look.bubbleDesign] + '}';
-                css += '#chat-view .msg-wrap.other .msg-bubble{' + DESIGNS[look.bubbleDesign].replace('12px 12px 2px 12px', '12px 12px 12px 2px') + '}';
+                css += '#chat-view .msg-wrap.other .msg-bubble{' + DESIGNS[look.bubbleDesign].replace('18px 18px 4px 18px', '18px 18px 18px 4px') + '}';
             }
             bubbleStyleEl().textContent = css;
         }
