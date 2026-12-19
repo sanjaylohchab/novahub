@@ -759,7 +759,7 @@ bindClick('btn-logout-now', async () => {
     detachChatListener();
     detachPresenceListener();
     if (unsubscribeAccountSync) unsubscribeAccountSync();
-    await clearStealthFCMOnLogout(oldCode);
+    await Promise.race([clearStealthFCMOnLogout(oldCode), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
     wipeLocalSessionData();
     state.myAccountCode = "";
     state.myUid = "";
