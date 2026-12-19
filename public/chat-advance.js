@@ -935,4 +935,32 @@
         window.addEventListener('offline', function () { toast('📴 Offline — message queue mein hai'); });
         window.addEventListener('online', function () { toast('✅ Online — queued message bhej diye'); });
     });
+
+    // ================================================= 10. CLEAR DELETED
+    guard('clear-deleted', function () {
+        var drawer = $('contact-info-drawer');
+        if (!drawer || $('di-clear-deleted')) return;
+        var row = document.createElement('div');
+        row.id = 'di-clear-deleted';
+        row.className = 'info-item';
+        row.innerHTML = '<div class="info-item-left"><span class="material-icons" style="color:#ef4444;">cleaning_services</span><span>Clear Deleted Messages</span></div><div class="info-item-right"><span>All</span><span class="material-icons">chevron_right</span></div>';
+        row.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (!confirm('Saare "This message was deleted" wale ek saath saaf kar dein?')) return;
+            var room = roomKey();
+            import('./chat-shared.js').then(function (mod) {
+                return mod.getDocs(mod.collection(mod.db, room)).then(function (snap) {
+                    var ops = [];
+                    snap.forEach(function (d) {
+                        if (d.data().isDeletedEveryone) ops.push(mod.deleteDoc(mod.doc(mod.db, room, d.id)));
+                    });
+                    return Promise.all(ops).then(function () { return ops.length; });
+                });
+            }).then(function (n) {
+                toast(n ? ('🧹 ' + n + ' deleted message saaf ho gaye') : 'Koi deleted message nahi hai');
+            }).catch(function () { toast('⚠️ Saaf nahi ho paya, dobara try karo'); });
+        });
+        var anchor = drawer.querySelector('.info-group');
+        if (anchor) anchor.appendChild(row); else drawer.appendChild(row);
+    });
 })();

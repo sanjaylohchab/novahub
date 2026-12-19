@@ -286,6 +286,26 @@ export function renderSidebarList() {
         }
     }
 
+    try {
+        const removedRooms = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]')
+            .filter(r => !state.savedRooms.find(x => x.id === r.id));
+        removedRooms.forEach(r => {
+            const bar = document.createElement('div');
+            bar.className = 'wa-archived-row';
+            bar.innerHTML = `<div class="wa-archived-left"><span class="material-icons" style="color:#f59e0b;font-size:20px;">restore</span><span>${escapeHtml(r.name)} ki chat wapas lao</span></div><span style="font-size:11px;color:var(--text-sub);">Restore</span>`;
+            bar.addEventListener('click', async () => {
+                state.savedRooms.push(r);
+                const left = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]').filter(x => x.id !== r.id);
+                localStorage.setItem('nova_removed_rooms', JSON.stringify(left));
+                await syncAccountToCloud();
+                syncRoomSummaryListeners();
+                renderActiveStrip();
+                renderSidebarList();
+                showQuickToast(`✅ ${r.name} ki chat wapas aa gayi`);
+            });
+            area.appendChild(bar);
+        });
+    } catch (e) {}
     const visibleRooms = state.savedRooms.filter(r => {
         if (unlockedBySearch) return !!r.locked;
         if (r.locked) return false;
@@ -449,6 +469,14 @@ export async function runDeleteEntireChat(roomId, forEveryone) {
     closeLayer($('generic-modal'));
     showQuickToast("🗑️ Deleting chat...");
 
+    const removedRoom = state.savedRooms.find(r => r.id === roomId);
+    if (removedRoom) {
+        try {
+            const removed = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]');
+            if (!removed.find(r => r.id === roomId)) removed.push(removedRoom);
+            localStorage.setItem('nova_removed_rooms', JSON.stringify(removed));
+        } catch (e) {}
+    }
     await runClearAllChat(forEveryone, roomId, true);
 
     state.recentlyDeletedRooms.add(roomId);
@@ -477,7 +505,7 @@ export async function runDeleteEntireChat(roomId, forEveryone) {
     await syncAccountToCloud();
     renderActiveStrip();
     renderSidebarList();
-    showQuickToast("🗑️ Chat & messages delete ho gaye!");
+    showQuickToast("🗑️ Chat removed. Wapas laane ke liye + Add ID mein uska ID daalo.");
 }
 
 // ============================================================================
