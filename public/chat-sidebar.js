@@ -353,15 +353,15 @@ export function renderSidebarList() {
 
         let swipedOpen = false;
         div.addEventListener('click', () => {
-            if (swipedOpen) { swipedOpen = false; div.style.transform = ''; return; }
+            if (swipedOpen) { swipedOpen = false; div.style.transform = ''; setTimeout(() => { actions.style.visibility = 'hidden'; }, 200); return; }
             if (r.locked && $('pin-search-input')) $('pin-search-input').value = '';
             hooks.selectRoom?.(r.id, true);
         });
         // WhatsApp-style swipe left: More + Archive behind the chat row
         const swipeWrap = document.createElement('div');
-        swipeWrap.style.cssText = 'position:relative;overflow:hidden;';
+        swipeWrap.style.cssText = 'position:relative;overflow:hidden;border-radius:18px;';
         const actions = document.createElement('div');
-        actions.style.cssText = 'position:absolute;right:0;top:0;bottom:0;display:flex;';
+        actions.style.cssText = 'position:absolute;right:0;top:0;bottom:0;display:flex;visibility:hidden;border-radius:18px;overflow:hidden;';
         actions.innerHTML = `
             <button type="button" class="sw-more" style="width:76px;border:none;background:#64748b;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">•••<br>More</button>
             <button type="button" class="sw-archive" style="width:84px;border:none;background:#16a34a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">🗄️<br>${r.archived ? 'Unarchive' : 'Archive'}</button>`;
@@ -373,14 +373,14 @@ export function renderSidebarList() {
         div.addEventListener('touchmove', (e) => {
             if (touchX === null) return;
             const dx = e.touches[0].clientX - touchX;
-            if (dx < 0) div.style.transform = `translateX(${Math.max(dx, -160)}px)`;
+            if (dx < -8) { actions.style.visibility = 'visible'; div.style.transform = `translateX(${Math.max(dx, -160)}px)`; }
         }, { passive: true });
         div.addEventListener('touchend', (e) => {
             if (touchX === null) return;
             const dx = e.changedTouches[0].clientX - touchX;
             touchX = null;
             if (dx < -55) { swipedOpen = true; div.style.transform = 'translateX(-160px)'; }
-            else { swipedOpen = false; div.style.transform = ''; }
+            else { swipedOpen = false; div.style.transform = ''; setTimeout(() => { if (!swipedOpen) actions.style.visibility = 'hidden'; }, 200); }
         }, { passive: true });
         actions.querySelector('.sw-more').addEventListener('click', (e) => {
             e.stopPropagation(); swipedOpen = false; div.style.transform = '';
