@@ -24,9 +24,9 @@ export const CHAT_THEMES = [
         name: "Cyber Aurora",
         tag: "Glow",
         bgPreview: "linear-gradient(135deg, #070b14, #1e1b4b)",
-        bubblePreview: "linear-gradient(135deg, #0ea5e9, #6366f1)",
+        bubblePreview: "linear-gradient(135deg, #075985, #3730a3)",
         bgCss: "radial-gradient(circle at 15% 20%, rgba(56,189,248,0.18), transparent 46%), radial-gradient(circle at 85% 80%, rgba(168,85,247,0.20), transparent 48%), #070b14",
-        meBubble: "linear-gradient(135deg, #0ea5e9, #6366f1)",
+        meBubble: "linear-gradient(135deg, #075985, #3730a3)",
         meBorder: "rgba(129,140,248,0.4)",
         otherBubble: "rgba(30, 41, 59, 0.88)"
     },
@@ -35,9 +35,9 @@ export const CHAT_THEMES = [
         name: "Neon Obsidian",
         tag: "Futuristic",
         bgPreview: "linear-gradient(135deg, #030712, #083344)",
-        bubblePreview: "linear-gradient(135deg, #06b6d4, #0284c7)",
+        bubblePreview: "linear-gradient(135deg, #155e75, #075985)",
         bgCss: "radial-gradient(circle at 50% 0%, rgba(0,242,254,0.16), transparent 55%), #030712",
-        meBubble: "linear-gradient(135deg, #06b6d4, #0284c7)",
+        meBubble: "linear-gradient(135deg, #155e75, #075985)",
         meBorder: "rgba(56,189,248,0.5)",
         otherBubble: "rgba(15, 23, 42, 0.90)"
     },
@@ -46,9 +46,9 @@ export const CHAT_THEMES = [
         name: "Emerald Glass",
         tag: "Rich",
         bgPreview: "linear-gradient(135deg, #04130f, #064e3b)",
-        bubblePreview: "linear-gradient(135deg, #10b981, #047857)",
+        bubblePreview: "linear-gradient(135deg, #065f46, #047857)",
         bgCss: "radial-gradient(circle at 80% 15%, rgba(16,185,129,0.18), transparent 48%), #04130f",
-        meBubble: "linear-gradient(135deg, #059669, #047857)",
+        meBubble: "linear-gradient(135deg, #065f46, #047857)",
         meBorder: "rgba(52,211,153,0.35)",
         otherBubble: "rgba(14, 38, 32, 0.90)"
     },
@@ -57,9 +57,9 @@ export const CHAT_THEMES = [
         name: "Rose Velvet",
         tag: "Soft",
         bgPreview: "linear-gradient(135deg, #1a0912, #4c0519)",
-        bubblePreview: "linear-gradient(135deg, #ec4899, #be185d)",
+        bubblePreview: "linear-gradient(135deg, #9d174d, #be185d)",
         bgCss: "radial-gradient(circle at 20% 25%, rgba(236,72,153,0.18), transparent 48%), radial-gradient(circle at 80% 80%, rgba(190,24,93,0.16), transparent 50%), #14070e",
-        meBubble: "linear-gradient(135deg, #db2777, #9d174d)",
+        meBubble: "linear-gradient(135deg, #9d174d, #9d174d)",
         meBorder: "rgba(244,114,182,0.38)",
         otherBubble: "rgba(44, 18, 32, 0.90)"
     },
@@ -68,9 +68,9 @@ export const CHAT_THEMES = [
         name: "Royal Gold",
         tag: "Luxury",
         bgPreview: "linear-gradient(135deg, #0f0c06, #422006)",
-        bubblePreview: "linear-gradient(135deg, #d97706, #b45309)",
+        bubblePreview: "linear-gradient(135deg, #92400e, #b45309)",
         bgCss: "radial-gradient(circle at 75% 20%, rgba(245,158,11,0.16), transparent 50%), #0d0a05",
-        meBubble: "linear-gradient(135deg, #d97706, #92400e)",
+        meBubble: "linear-gradient(135deg, #92400e, #92400e)",
         meBorder: "rgba(251,191,36,0.42)",
         otherBubble: "rgba(36, 28, 16, 0.92)"
     },
@@ -79,9 +79,9 @@ export const CHAT_THEMES = [
         name: "Sunset Vibes",
         tag: "Warm",
         bgPreview: "linear-gradient(135deg, #1b0d1f, #7c2d12)",
-        bubblePreview: "linear-gradient(135deg, #f97316, #db2777)",
+        bubblePreview: "linear-gradient(135deg, #9a3412, #9d174d)",
         bgCss: "radial-gradient(circle at 20% 15%, rgba(249,115,22,0.18), transparent 48%), radial-gradient(circle at 85% 85%, rgba(219,39,119,0.18), transparent 50%), #140a16",
-        meBubble: "linear-gradient(135deg, #ea580c, #be185d)",
+        meBubble: "linear-gradient(135deg, #9a3412, #be185d)",
         meBorder: "rgba(251,146,60,0.38)",
         otherBubble: "rgba(42, 22, 38, 0.90)"
     },
@@ -90,9 +90,9 @@ export const CHAT_THEMES = [
         name: "Ocean Depth",
         tag: "Calm",
         bgPreview: "linear-gradient(135deg, #04131c, #0c4a6e)",
-        bubblePreview: "linear-gradient(135deg, #0284c7, #0d9488)",
+        bubblePreview: "linear-gradient(135deg, #075985, #115e59)",
         bgCss: "radial-gradient(circle at 50% 85%, rgba(14,165,233,0.18), transparent 55%), #04111a",
-        meBubble: "linear-gradient(135deg, #0284c7, #0f766e)",
+        meBubble: "linear-gradient(135deg, #075985, #0f766e)",
         meBorder: "rgba(56,189,248,0.35)",
         otherBubble: "rgba(12, 34, 48, 0.90)"
     },
@@ -101,9 +101,9 @@ export const CHAT_THEMES = [
         name: "Sakura Night",
         tag: "Aesthetic",
         bgPreview: "linear-gradient(135deg, #161026, #581c87)",
-        bubblePreview: "linear-gradient(135deg, #c084fc, #f472b6)",
+        bubblePreview: "linear-gradient(135deg, #7e22ce, #be185d)",
         bgCss: "radial-gradient(circle at 25% 20%, rgba(244,114,182,0.17), transparent 46%), radial-gradient(circle at 80% 75%, rgba(168,85,247,0.18), transparent 48%), #120d1f",
-        meBubble: "linear-gradient(135deg, #9333ea, #db2777)",
+        meBubble: "linear-gradient(135deg, #9333ea, #9d174d)",
         meBorder: "rgba(232,121,249,0.38)",
         otherBubble: "rgba(35, 25, 56, 0.90)"
     },
@@ -112,20 +112,20 @@ export const CHAT_THEMES = [
         name: "Crimson Noir",
         tag: "Stealth",
         bgPreview: "linear-gradient(135deg, #110709, #450a0a)",
-        bubblePreview: "linear-gradient(135deg, #dc2626, #991b1b)",
+        bubblePreview: "linear-gradient(135deg, #991b1b, #991b1b)",
         bgCss: "radial-gradient(circle at 80% 15%, rgba(239,68,68,0.17), transparent 48%), #0f0708",
-        meBubble: "linear-gradient(135deg, #dc2626, #991b1b)",
+        meBubble: "linear-gradient(135deg, #991b1b, #991b1b)",
         meBorder: "rgba(248,113,113,0.38)",
         otherBubble: "rgba(38, 18, 22, 0.92)"
     }
-    ,{ id:"palm", name:"Palm Beach", tag:"Nature", cat:"Nature", bgPreview:"linear-gradient(180deg,#67e8f9,#a7f3d0)", bubblePreview:"#f97316", bgCss:"linear-gradient(180deg,#164e63,#052e2b)", meBubble:"linear-gradient(135deg,#f97316,#ea580c)", meBorder:"rgba(249,115,22,.4)", otherBubble:"rgba(8,47,73,.9)" },
-    { id:"dune", name:"Desert Dune", tag:"Nature", cat:"Nature", bgPreview:"linear-gradient(180deg,#c4b5fd,#fdba74)", bubblePreview:"#a855f7", bgCss:"linear-gradient(180deg,#2e1065,#431407)", meBubble:"linear-gradient(135deg,#a855f7,#7c3aed)", meBorder:"rgba(168,85,247,.4)", otherBubble:"rgba(46,16,101,.9)" },
+    ,{ id:"palm", name:"Palm Beach", tag:"Nature", cat:"Nature", bgPreview:"linear-gradient(180deg,#67e8f9,#a7f3d0)", bubblePreview:"#9a3412", bgCss:"linear-gradient(180deg,#164e63,#052e2b)", meBubble:"linear-gradient(135deg,#9a3412,#9a3412)", meBorder:"rgba(249,115,22,.4)", otherBubble:"rgba(8,47,73,.9)" },
+    { id:"dune", name:"Desert Dune", tag:"Nature", cat:"Nature", bgPreview:"linear-gradient(180deg,#c4b5fd,#fdba74)", bubblePreview:"#6b21a8", bgCss:"linear-gradient(180deg,#2e1065,#431407)", meBubble:"linear-gradient(135deg,#6b21a8,#5b21b6)", meBorder:"rgba(168,85,247,.4)", otherBubble:"rgba(46,16,101,.9)" },
     { id:"snow", name:"Minimal White", tag:"Minimal", cat:"Minimal", bgPreview:"#f8fafc", bubblePreview:"#111827", bgCss:"#f1f5f9", meBubble:"#111827", meBorder:"transparent", otherBubble:"#ffffff" },
-    { id:"skyblue", name:"Minimal Blue", tag:"Minimal", cat:"Minimal", bgPreview:"#eff6ff", bubblePreview:"#2563eb", bgCss:"#e0f2fe", meBubble:"#2563eb", meBorder:"transparent", otherBubble:"#ffffff" },
-    { id:"blush", name:"Minimal Pink", tag:"Minimal", cat:"Minimal", bgPreview:"#fdf2f8", bubblePreview:"#f9a8d4", bgCss:"#fce7f3", meBubble:"#ec4899", meBorder:"transparent", otherBubble:"#ffffff" },
-    { id:"doodle", name:"Doodle Cream", tag:"Doodle", cat:"Doodle", bgPreview:"radial-gradient(rgba(180,140,80,.35) 2px,transparent 2.5px),#f5eedd", bubblePreview:"#84cc16", bgCss:"radial-gradient(rgba(180,140,80,.25) 2px,transparent 2.5px),#efe6d0", meBubble:"#65a30d", meBorder:"transparent", otherBubble:"#ffffff" },
-    { id:"doodlepink", name:"Doodle Pink", tag:"Doodle", cat:"Doodle", bgPreview:"radial-gradient(rgba(236,72,153,.3) 2px,transparent 2.5px),#fdf2f8", bubblePreview:"#7c3aed", bgCss:"radial-gradient(rgba(236,72,153,.2) 2px,transparent 2.5px),#fbe7f1", meBubble:"#7c3aed", meBorder:"transparent", otherBubble:"#ffffff" },
-    { id:"hologram", name:"Hologram", tag:"Live", cat:"Live", bgPreview:"linear-gradient(135deg,#fbcfe8,#a5f3fc,#ddd6fe)", bubblePreview:"#6366f1", bgCss:"linear-gradient(160deg,#1e1b4b,#0e7490)", meBubble:"linear-gradient(135deg,#6366f1,#06b6d4)", meBorder:"rgba(99,102,241,.4)", otherBubble:"rgba(30,27,75,.9)" }
+    { id:"skyblue", name:"Minimal Blue", tag:"Minimal", cat:"Minimal", bgPreview:"#eff6ff", bubblePreview:"#1e40af", bgCss:"#e0f2fe", meBubble:"#1e40af", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"blush", name:"Minimal Pink", tag:"Minimal", cat:"Minimal", bgPreview:"#fdf2f8", bubblePreview:"#be185d", bgCss:"#fce7f3", meBubble:"#9d174d", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"doodle", name:"Doodle Cream", tag:"Doodle", cat:"Doodle", bgPreview:"radial-gradient(rgba(180,140,80,.35) 2px,transparent 2.5px),#f5eedd", bubblePreview:"#3f6212", bgCss:"radial-gradient(rgba(180,140,80,.25) 2px,transparent 2.5px),#efe6d0", meBubble:"#3f6212", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"doodlepink", name:"Doodle Pink", tag:"Doodle", cat:"Doodle", bgPreview:"radial-gradient(rgba(236,72,153,.3) 2px,transparent 2.5px),#fdf2f8", bubblePreview:"#5b21b6", bgCss:"radial-gradient(rgba(236,72,153,.2) 2px,transparent 2.5px),#fbe7f1", meBubble:"#5b21b6", meBorder:"transparent", otherBubble:"#ffffff" },
+    { id:"hologram", name:"Hologram", tag:"Live", cat:"Live", bgPreview:"linear-gradient(135deg,#fbcfe8,#a5f3fc,#ddd6fe)", bubblePreview:"#3730a3", bgCss:"linear-gradient(160deg,#1e1b4b,#0e7490)", meBubble:"linear-gradient(135deg,#3730a3,#155e75)", meBorder:"rgba(99,102,241,.4)", otherBubble:"rgba(30,27,75,.9)" }
 
 ];
 
@@ -201,7 +201,7 @@ function initSyncedChatThemes() {
         }
         .nt-card:active { transform: scale(0.96); }
         .nt-card.active {
-            border-color: #10b981;
+            border-color: #065f46;
             box-shadow: 0 0 0 2px rgba(16,185,129,0.28);
         }
         .nt-preview-row {
@@ -224,7 +224,7 @@ function initSyncedChatThemes() {
         }
         .nt-check {
             position: absolute; top: 8px; right: 8px; width: 20px; height: 20px;
-            border-radius: 50%; background: #10b981; color: #052e16;
+            border-radius: 50%; background: #065f46; color: #052e16;
             font-size: 13px; font-weight: 900; display: none;
             align-items: center; justify-content: center;
         }
@@ -334,7 +334,7 @@ function initSyncedChatThemes() {
     });
 
     // Top buttons: bubble colours, wallpaper screen, AI gradient
-    const BUBBLE_COLORS = ['#00a884', '#2563eb', '#7c3aed', '#ec4899', '#f97316', '#111827', '#dc2626', '#0891b2'];
+    const BUBBLE_COLORS = ['#005c4b', '#1e40af', '#5b21b6', '#9d174d', '#9a3412', '#111827', '#991b1b', '#155e75'];
     const bubblesBox = $('nt-bubbles');
     BUBBLE_COLORS.forEach(c => {
         const b = document.createElement('button');
@@ -416,7 +416,7 @@ function initSyncedChatThemes() {
         const row = document.createElement('div');
         row.id = 'di-chat-theme';
         row.className = 'nova-drawer-extra-row';
-        row.innerHTML = `<span class="material-icons" style="color:#a855f7;">palette</span><span>Chat Theme</span>`;
+        row.innerHTML = `<span class="material-icons" style="color:#6b21a8;">palette</span><span>Chat Theme</span>`;
         row.onclick = () => {
             drawer.classList.remove('open');
             drawer.style.display = 'none';
