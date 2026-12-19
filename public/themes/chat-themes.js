@@ -136,21 +136,7 @@ function initSyncedChatThemes() {
     let themeRules = '';
     CHAT_THEMES.forEach(t => {
         if (t.id === 'carbon') return;
-        themeRules += `
-            #chat-view.open.nt-${t.id} {
-                background: ${t.bgCss} !important;
-            }
-            #chat-view.open.nt-${t.id} .msg-wrap.me .msg-bubble {
-                background: ${t.meBubble} !important;
-                border: 1px solid ${t.meBorder} !important;
-                color: #ffffff !important;
-            }
-            #chat-view.open.nt-${t.id} .msg-wrap.other .msg-bubble {
-                background: ${t.otherBubble} !important;
-                border: 1px solid rgba(255,255,255,0.07) !important;
-                color: #f1f5f9 !important;
-            }
-        `;
+        themeRules += '';
     });
 
     const st = document.createElement('style');
@@ -296,6 +282,8 @@ function initSyncedChatThemes() {
 
         applyThemeClassToChat(tObj.id);
         localStorage.setItem(`nova_room_theme_${state.currentRoom}`, tObj.id);
+        const WALL_MAP = { carbon:'default', aurora:'royal', cyber:'grid', emerald:'emerald', rose:'hearts', gold:'gold', sunset:'sunset', ocean:'ocean', sakura:'hearts', crimson:'rose', palm:'forest', dune:'sunset', snow:'sky', skyblue:'sky', blush:'hearts', doodle:'sand', doodlepink:'hearts', hologram:'royal' };
+        if (window.NovaLook) window.NovaLook.setTheme(WALL_MAP[tObj.id] || 'default', tObj.id === 'carbon' ? 'default' : tObj.bubblePreview);
         modal.classList.remove('open');
 
         try {
@@ -362,15 +350,23 @@ function initSyncedChatThemes() {
         });
         bubblesBox.appendChild(b);
     });
-    const savedBubble = localStorage.getItem('nova_bubble_color');
-    if (savedBubble) {
-        const stEl = document.createElement('style');
-        stEl.id = 'nova-bubble-override';
-        stEl.textContent = `#chat-view .msg-wrap.me .msg-bubble{background:${savedBubble} !important;color:#fff !important;}`;
-        document.head.appendChild(stEl);
-    }
+    const designRow = document.createElement('div');
+    designRow.id = 'nt-designs';
+    designRow.style.cssText = 'display:none;gap:8px;justify-content:center;flex-wrap:wrap;padding:4px 0 8px;';
+    [['whatsapp','WhatsApp'],['round','Round'],['square','Square'],['glass','Glass'],['outline','Outline']].forEach(([id, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.style.cssText = 'padding:7px 13px;border-radius:999px;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.15);color:inherit;font-size:12px;font-weight:700;cursor:pointer;';
+        b.addEventListener('click', () => {
+            if (window.NovaLook) window.NovaLook.setBubble(null, id);
+            showQuickToast('💬 Bubble design: ' + label);
+        });
+        designRow.appendChild(b);
+    });
+    bubblesBox.parentElement.insertBefore(designRow, bubblesBox.nextSibling);
     bindClick('nt-btn-bubble', () => {
-        bubblesBox.style.display = bubblesBox.style.display === 'none' ? 'flex' : 'none';
+        const show = bubblesBox.style.display === 'none'; bubblesBox.style.display = show ? 'flex' : 'none'; designRow.style.display = show ? 'flex' : 'none';
     });
     bindClick('nt-btn-wall', () => {
         modal.classList.remove('open');
