@@ -47,7 +47,6 @@ let emojiPickerLoaded = false;
 let godRoom = "";
 state.replyTarget = null;
 
-// Sync global notification boolean properly from localStorage
 state.stealthNotifEnabled = (localStorage.getItem('nova_stealth_notif') !== 'false');
 
 const authScreen = $('auth-screen');
@@ -292,7 +291,7 @@ function listenToMessages(roomId) {
     const q = query(collection(db, roomId), orderBy("timestamp", "asc"), limitToLast(40));
 
     unsubscribeChat = onSnapshot(q, (snap) => {
-        if (!state.myAccountCode) return;
+        if (!state.myAccountCode || state.currentRoom !== roomId) return;
         let mediaCount = 0, starCount = 0;
         const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 140;
 
@@ -308,7 +307,7 @@ function listenToMessages(roomId) {
             if (m.deletedFor && m.deletedFor.includes(state.myUid)) return;
 
             const vTimer = m.vanishTimer || "off";
-            if (vTimer !== "off" && vTimer !== "instant" && timerMs[vTimer]) {
+            if (!m.isDeletedEveryone && vTimer !== "off" && vTimer !== "instant" && timerMs[vTimer]) {
                 const baseMs = m.seenMs || m.sentMs || Date.now();
                 if (Date.now() - baseMs > timerMs[vTimer]) {
                     updateDoc(doc(db, roomId, id), { isDeletedEveryone: true, deletedByAudit: `Timer (${vTimer})` }).catch(() => {});
@@ -329,8 +328,8 @@ function listenToMessages(roomId) {
 
         docs.forEach(({ id, m, sortMs }) => {
             visibleIds.add(id);
-            if (m.type === 'image' || m.type === 'video') mediaCount++;
-            if (m.starredBy && m.starredBy.includes(state.myUid)) starCount++;
+            if (!m.isDeletedEveryone && (m.type === 'image' || m.type === 'video')) mediaCount++;
+            if (!m.isDeletedEveryone && m.starredBy && m.starredBy.includes(state.myUid)) starCount++;
 
             const dLbl = getDateGroupLabel(new Date(sortMs));
             if (dLbl !== lastDatePillText) {
@@ -366,7 +365,6 @@ function listenToMessages(roomId) {
 
                 const bub = document.createElement('div');
                 bub.className = 'msg-bubble';
-                // 1-1 chat: sender name not shown (clean WhatsApp look)
                 if (m.replyTo) {
                     const qEl = document.createElement('div');
                     qEl.className = 'msg-quote';
@@ -430,8 +428,6 @@ function listenToMessages(roomId) {
     });
 }
 
-
-// Full-screen photo viewer: tap photo to open, pinch / double-tap to zoom
 function openPhotoViewer(m, startId) {
     document.getElementById('nova-photo-viewer')?.remove();
     const wrap = document.createElement('div');
@@ -451,7 +447,6 @@ function openPhotoViewer(m, startId) {
         </div>`;
     document.body.appendChild(wrap);
     const img = wrap.querySelector('#npv-img');
-    // Gallery: all photos in this chat, swipe / arrows for next-prev
     const gallery = Object.entries(state.cachedMessages || {})
         .filter(([, x]) => x && x.type === 'image' && !x.isViewOnce && x.mediaUrl && !x.isDeletedEveryone)
         .sort((a, b) => (a[1].sentMs || 0) - (b[1].sentMs || 0));
@@ -703,6 +698,11 @@ bindClick('btn-auth-submit', async () => {
     if (authMode === 'signup') {
         if (snap.exists()) { if (errEl) errEl.innerText = `❌ ID "${code}" already exists! Use LOGIN.`; return; }
         if (!name) { if (errEl) errEl.innerText = '⚠️ Please enter your Display Name!'; return; }
+        detachAllSummaryListeners();
+        detachChatListener();
+        detachPresenceListener();
+        if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
+        markingSeen.clear();
         wipeLocalSessionData();
         state.myAccountCode = code; state.myUid = 'uid_' + code; state.myName = name;
         state.myDp = ""; state.myLockPin = ""; state.appLockEnabled = false; state.appLockPin = ""; state.savedRooms = [];
@@ -723,12 +723,18 @@ bindClick('btn-auth-submit', async () => {
                 await updateDoc(accRef, { passwordHash: hashedPass, password: deleteField() }).catch(() => {});
             }
         } else {
-            passwordOk = true;
-            await updateDoc(accRef, { passwordHash: hashedPass }).catch(() => {});
+            if (errEl) errEl.innerText = '❌ Account password missing. Please ask admin to reset.';
+            return;
         }
         if (!passwordOk) { if (errEl) errEl.innerText = `❌ Wrong Password for ID "${code}"!`; return; }
 
+        detachAllSummaryListeners();
+        detachChatListener();
+        detachPresenceListener();
+        if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
+        markingSeen.clear();
         wipeLocalSessionData();
+        state.currentRoom = "";
         state.myAccountCode = code; state.myUid = 'uid_' + code;
         state.myName = data.name || ("User_" + code);
         state.myDp = data.dp || ""; state.myLockPin = data.lockPin || "";
@@ -758,7 +764,8 @@ bindClick('btn-logout-now', async () => {
     detachAllSummaryListeners();
     detachChatListener();
     detachPresenceListener();
-    if (unsubscribeAccountSync) unsubscribeAccountSync();
+    if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
+    markingSeen.clear();
     await Promise.race([clearStealthFCMOnLogout(oldCode), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
     wipeLocalSessionData();
     state.myAccountCode = "";
@@ -1062,7 +1069,6 @@ bindClick('di-vib', () => {
     if (state.vibrationEnabled) playAlertBeep();
 });
 
-// GLOBAL NOTIFICATION TOGGLE (Syncs to LocalStorage + Firestore Cloud)
 bindClick('di-notif', async () => {
     state.stealthNotifEnabled = !state.stealthNotifEnabled;
     localStorage.setItem('nova_stealth_notif', String(state.stealthNotifEnabled));
