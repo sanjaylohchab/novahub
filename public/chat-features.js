@@ -90,7 +90,7 @@ export async function initStealthFCM() {
         }
         if (Notification.permission !== "granted") return;
 
-        const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
+        const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js", { scope: "./firebase-cloud-messaging-push-scope", updateViaCache: "none" });
         if (!FCM_VAPID_KEY) return;
 
         const fcmMod = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js");
@@ -128,8 +128,8 @@ export async function sendStealthPushToPeer(roomId, kind = "text") {
         const token = peerData.fcmToken || "";
         if (!token) return;
 
-        let body = "New high score challenge! Game khelo **";
-        if (kind === "media") body = "Daily spin reward ready! Game khelo ₹₹";
+        let body = "New high score challenge! Play now";
+        if (kind === "media") body = "Daily spin reward ready! Play now";
         else if (kind === "call") body = "Multiplayer lobby active! Join now ⭐️⭐️";
 
         fetch(PUSH_RELAY_URL, {
@@ -150,8 +150,8 @@ export async function triggerStealthAlert(type, roomId = state.currentRoom) {
         if ("vibrate" in navigator) { try { navigator.vibrate([150, 70, 150]); } catch (e) {} }
         playAlertBeep();
     }
-    let txt = "New high score challenge! Game khelo **";
-    if (type === "media") txt = "Daily spin reward ready! Game khelo ₹₹";
+    let txt = "New high score challenge! Play now";
+    if (type === "media") txt = "Daily spin reward ready! Play now";
     else if (type === "call") txt = "Multiplayer lobby active! Join now ⭐️⭐️";
 
     if (state.isWidgetMode && !state.isWidgetOpen) {
@@ -167,7 +167,7 @@ export async function triggerStealthAlert(type, roomId = state.currentRoom) {
                 if (reg && reg.showNotification) {
                     await reg.showNotification("🎮 NovaHub Arcade", {
                         body: txt,
-                        icon: "https://cdn-icons-png.flaticon.com/512/808/808439.png",
+                        icon: "icons/icon-192.png",
                         vibrate: [180, 80, 180],
                         tag: "novahub-" + Date.now()
                     });
@@ -669,10 +669,8 @@ initScheme2KeypadAndPanic();
 // ============================================================================
 function initSleepGuard() {
     let sgEnabled = localStorage.getItem('nova_sg_enabled') !== 'false';
-    let sgSeconds = Math.max(10, parseInt(localStorage.getItem('nova_sg_seconds') || '', 10) || (Math.max(1, parseInt(localStorage.getItem('nova_sg_minutes') || '2', 10) || 2) * 60));
+    let sgMinutes = Math.max(1, parseInt(localStorage.getItem('nova_sg_minutes') || '2', 10) || 2);
     let sgTimer = null;
-    let sgCountdownInt = null;
-    let sgDeadline = 0;
 
     if (!document.getElementById('nova-sg-styles')) {
         const st = document.createElement('style');
@@ -748,15 +746,12 @@ function initSleepGuard() {
                 </div>
                 <div style="font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Quick Presets</div>
                 <div class="sg-chips">
-                    <button type="button" class="sg-chip" data-sec="15">15 sec</button>
-                    <button type="button" class="sg-chip" data-sec="30">30 sec</button>
-                    <button type="button" class="sg-chip" data-sec="45">45 sec</button>
-                    <button type="button" class="sg-chip" data-sec="60">1 min</button>
-                    <button type="button" class="sg-chip" data-sec="120">2 min</button>
-                    <button type="button" class="sg-chip" data-sec="300">5 min</button>
+                    <button type="button" class="sg-chip" data-min="2">2 min</button>
+                    <button type="button" class="sg-chip" data-min="5">5 min</button>
+                    <button type="button" class="sg-chip" data-min="10">10 min</button>
                 </div>
-                <div style="font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Custom Seconds</div>
-                <input type="number" id="sg-custom-min" min="10" max="7200" class="sg-input" placeholder="Seconds (e.g. 30)" />
+                <div style="font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Custom Minutes</div>
+                <input type="number" id="sg-custom-min" min="1" max="120" class="sg-input" placeholder="Enter minutes (e.g. 3)" />
                 <button type="button" class="sg-save-btn" id="sg-save-btn">Save Settings</button>
             </div>
         `;
@@ -770,48 +765,23 @@ function initSleepGuard() {
 
     function updateBadgeUI() {
         if (!sgBtn) return;
-        sgBtn.innerText = sgEnabled ? (sgSeconds < 60 ? `🌙 ${sgSeconds}s` : `🌙 ${Math.round(sgSeconds/60)}m`) : '🌙 Off';
+        sgBtn.innerText = sgEnabled ? `🌙 ${sgMinutes}m` : '🌙 Off';
         sgBtn.classList.toggle('sg-off', !sgEnabled);
     }
 
     function syncModalUI() {
         if (sw) sw.checked = sgEnabled;
-        if (customInp) customInp.value = sgSeconds;
-        chips.forEach(c => c.classList.toggle('active', Number(c.getAttribute('data-sec')) === sgSeconds));
+        if (customInp) customInp.value = sgMinutes;
+        chips.forEach(c => c.classList.toggle('active', Number(c.getAttribute('data-min')) === sgMinutes));
     }
 
-    function sgCountdownEl() {
-        let el = document.getElementById('sg-countdown');
-        if (!el) {
-            el = document.createElement('div');
-            el.id = 'sg-countdown';
-            el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99997;background:rgba(127,29,29,.95);color:#fff;font-weight:800;font-size:14px;padding:8px 16px;border-radius:999px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);';
-            document.body.appendChild(el);
-        }
-        return el;
-    }
     function resetSleepTimer() {
         clearTimeout(sgTimer);
-        clearInterval(sgCountdownInt);
-        sgCountdownEl().style.display = 'none';
         if (!sgEnabled || !state.myAccountCode) return;
-        sgDeadline = Date.now() + sgSeconds * 1000;
-        sgCountdownInt = setInterval(() => {
-            const left = Math.ceil((sgDeadline - Date.now()) / 1000);
-            const el = sgCountdownEl();
-            if (left <= 20 && left > 0) {
-                el.innerText = `🌙 Sleep Guard: ${left} second`;
-                el.style.display = 'block';
-            } else {
-                el.style.display = 'none';
-            }
-            if (left <= 0) clearInterval(sgCountdownInt);
-        }, 250);
         sgTimer = setTimeout(() => {
-            sgCountdownEl().style.display = 'none';
             updatePresence("offline", true);
             exitToArcadeNow();
-        }, sgSeconds * 1000);
+        }, sgMinutes * 60 * 1000);
     }
 
     if (sgBtn) {
@@ -826,22 +796,22 @@ function initSleepGuard() {
 
     chips.forEach(c => {
         c.addEventListener('click', () => {
-            const m = Number(c.getAttribute('data-sec'));
+            const m = Number(c.getAttribute('data-min'));
             if (customInp) customInp.value = m;
             chips.forEach(x => x.classList.toggle('active', x === c));
         });
     });
 
     bindClick('sg-save-btn', () => {
-        const val = parseInt(customInp?.value || '30', 10);
+        const val = parseInt(customInp?.value || '2', 10);
         sgEnabled = !!(sw && sw.checked);
-        sgSeconds = (isNaN(val) || val < 10) ? 30 : Math.min(val, 7200);
+        sgMinutes = (isNaN(val) || val < 1) ? 2 : Math.min(val, 120);
         localStorage.setItem('nova_sg_enabled', String(sgEnabled));
-        localStorage.setItem('nova_sg_seconds', String(sgSeconds));
+        localStorage.setItem('nova_sg_minutes', String(sgMinutes));
         updateBadgeUI();
         resetSleepTimer();
         closeLayer(modal);
-        showQuickToast(sgEnabled ? `🌙 Sleep Guard ON (${sgSeconds} second)` : '🌙 Sleep Guard OFF');
+        showQuickToast(sgEnabled ? `🌙 Sleep Guard ON (${sgMinutes} min)` : '🌙 Sleep Guard OFF');
     });
 
     ['touchstart', 'click', 'keydown', 'scroll', 'input'].forEach(evt => {
@@ -940,7 +910,7 @@ function initSmartClearChat() {
             if (roomId === state.currentRoom && state.cachedMessages && Object.keys(state.cachedMessages).length > 0) {
                 entries = Object.entries(state.cachedMessages);
             } else {
-                const snap = await getDocs(query(collection(db, roomId), orderBy("timestamp", "asc"), limitToLast(60)));
+                const snap = await getDocs(query(collection(db, roomId), orderBy("sentMs", "asc"), limitToLast(60)));
                 snap.forEach(d => entries.push([d.id, d.data()]));
             }
 

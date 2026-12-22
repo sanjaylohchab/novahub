@@ -41,12 +41,19 @@ let selectedMsg = null;
 let editingMsgId = null;
 let isViewOnce = false;
 let isInitialLoad = true;
+let chatListenerRoom = "";
+let chatListenerGeneration = 0;
+let chatRetryTimer = null;
+let chatRetryAttempt = 0;
+let chatNeedsRefresh = false;
+let chatHasLoadedOnce = false;
 let typTimer = null;
 let mediaRec = null, vnChunks = [], isRec = false;
 let emojiPickerLoaded = false;
 let godRoom = "";
 state.replyTarget = null;
 
+// Sync global notification boolean properly from localStorage
 state.stealthNotifEnabled = (localStorage.getItem('nova_stealth_notif') !== 'false');
 
 const authScreen = $('auth-screen');
@@ -129,7 +136,60 @@ function updateActiveHeaderBadges(meta) {
 }
 
 function detachChatListener() {
-    if (unsubscribeChat) { unsubscribeChat(); unsubscribeChat = null; }
+    chatListenerGeneration++;
+    if (chatRetryTimer) { clearTimeout(chatRetryTimer); chatRetryTimer = null; }
+    if (unsubscribeChat) { try { unsubscribeChat(); } catch (e) {} unsubscribeChat = null; }
+    chatListenerRoom = "";
+}
+
+function showMessageLoadState(kind, roomId) {
+    const box = $('msgs-container');
+    if (!box || state.currentRoom !== roomId) return;
+    let el = $('nova-msg-load-state');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'nova-msg-load-state';
+        el.style.cssText = 'margin:18px auto;padding:12px 14px;max-width:300px;text-align:center;color:#cbd5e1;background:rgba(15,23,42,.82);border:1px solid rgba(148,163,184,.25);border-radius:14px;font-size:13px;line-height:1.45;';
+        box.appendChild(el);
+    }
+    if (kind === 'loading') {
+        el.innerHTML = 'Loading messages...';
+    } else {
+        el.innerHTML = 'Messages could not load. Check your connection.<br><button type="button" id="nova-msg-retry" style="margin-top:9px;padding:7px 16px;border:0;border-radius:999px;background:#00a884;color:#fff;font-weight:700;">Retry</button>';
+        const btn = $('nova-msg-retry');
+        if (btn) btn.onclick = () => { chatRetryAttempt = 0; listenToMessages(roomId, true); };
+    }
+}
+
+function clearMessageLoadState() {
+    const el = $('nova-msg-load-state');
+    if (el) el.remove();
+}
+
+function scheduleMessageRetry(roomId, generation) {
+    if (chatRetryTimer || chatRetryAttempt >= 4) {
+        if (chatRetryAttempt >= 4) showMessageLoadState('error', roomId);
+        return;
+    }
+    const delay = Math.min(8000, 700 * Math.pow(2, chatRetryAttempt));
+    chatRetryAttempt++;
+    chatRetryTimer = setTimeout(() => {
+        chatRetryTimer = null;
+        if (generation !== chatListenerGeneration) return;
+        if (state.myAccountCode && state.currentRoom === roomId && document.visibilityState !== 'hidden') {
+            listenToMessages(roomId, true, true);
+        } else {
+            chatNeedsRefresh = true;
+        }
+    }, delay);
+}
+
+function refreshMessagesAfterResume() {
+    if (!state.myAccountCode || !state.currentRoom) return;
+    if (!chatNeedsRefresh && unsubscribeChat && chatListenerRoom === state.currentRoom) return;
+    chatNeedsRefresh = false;
+    chatRetryAttempt = 0;
+    listenToMessages(state.currentRoom, true, true);
 }
 
 function goBackToList(e) {
@@ -167,9 +227,11 @@ function selectRoom(roomId, openUI = true) {
     refreshLiveBanner();
     renderSidebarList();
 
-    if (!isSameRoom || !unsubscribeChat) {
+    if (!isSameRoom || !unsubscribeChat || chatListenerRoom !== roomId || chatNeedsRefresh) {
         listenToPresence(roomId);
-        listenToMessages(roomId);
+        chatNeedsRefresh = false;
+        chatRetryAttempt = 0;
+        listenToMessages(roomId, true);
         listenToCalls(roomId);
     } else if (openUI) {
         markVisibleMessagesSeen();
@@ -201,14 +263,6 @@ async function markVisibleMessagesSeen(force = false) {
 }
 
 function buildMessageBodyHTML(roomId, id, m, isMe, encKey) {
-    if (m.isDeletedEveryone) {
-        const audit = String(m.deletedByAudit || '');
-        const timerMatch = audit.match(/Timer \((.+)\)/);
-        const label = timerMatch
-            ? `🕐 Deleted automatically after ${timerMatch[1]}`
-            : (audit === 'Instant Snap Mode' ? '🕐 Deleted automatically' : '🚫 This message was deleted');
-        return `<span style="font-style:italic;opacity:.75;">${escapeHtml(label)}</span>`;
-    }
     if (m.type === 'live_location') {
         const url = m.mapUrl || `https://www.google.com/maps?q=${m.lat},${m.lng}`;
         const isExpired = m.liveExpiresAt && m.liveExpiresAt > 0 && Date.now() > m.liveExpiresAt;
@@ -262,36 +316,48 @@ function buildMessageBodyHTML(roomId, id, m, isMe, encKey) {
         if (m.type === 'audio') {
             return `<audio src="${m.mediaUrl}" controls preload="metadata" style="width:195px; height:34px;" onclick="event.stopPropagation()"></audio>`;
         }
-        return `<img src="${m.mediaUrl}" loading="lazy" class="msg-media" data-full-src="${m.mediaUrl}" alt="Photo" style="cursor:zoom-in;">`;
+        return `<img src="${m.mediaUrl}" loading="lazy" class="msg-media">`;
     }
     return `<span>${escapeHtml(decryptText(m.text, encKey))}</span>`;
 }
 
 function getBodySignature(m, encKey) {
-    if (m.isDeletedEveryone) return `deleted:${m.deletedByAudit || ''}`;
     if (m.type === 'live_location') return `live:${m.lat}:${m.lng}:${m.isLiveActive}:${m.lastUpdatedStr}`;
     if (m.type === 'location') return `loc:${m.lat}:${m.lng}`;
     if (m.type === 'image' || m.type === 'video' || m.type === 'audio') {
         const opened = !!(m.viewedBy && m.viewedBy.includes(state.myUid));
         return `media:${m.type}:${m.isViewOnce}:${opened}`;
     }
-    return `txt:${decryptText(m.text, encKey)}:q:${m.replyTo && m.replyTo.id && state.cachedMessages[m.replyTo.id] && state.cachedMessages[m.replyTo.id].isDeletedEveryone ? 'del' : 'ok'}`;
+    return `txt:${decryptText(m.text, encKey)}`;
 }
 
-function listenToMessages(roomId) {
-    detachChatListener();
+function listenToMessages(roomId, forceRefresh = false, keepExisting = false) {
     const box = $('msgs-container');
-    if (!box) return;
-    box.innerHTML = '';
-    state.cachedMessages = {};
-    state.domMap = new Map();
-    isInitialLoad = true;
+    if (!box || !roomId) return;
+    if (!forceRefresh && unsubscribeChat && chatListenerRoom === roomId) return;
+    detachChatListener();
+    const generation = chatListenerGeneration;
+    chatListenerRoom = roomId;
+    if (!keepExisting || state.domMap.size === 0) {
+        box.innerHTML = '';
+        state.cachedMessages = {};
+        state.domMap = new Map();
+        chatHasLoadedOnce = false;
+        showMessageLoadState('loading', roomId);
+    }
+    isInitialLoad = !chatHasLoadedOnce;
     const encKey = localStorage.getItem(`nova_enc_${roomId}`) || "";
 
-    const q = query(collection(db, roomId), orderBy("timestamp", "asc"), limitToLast(40));
+    // Every room send path writes sentMs; ordering by it avoids excluding
+    // messages whose server timestamp is still pending or missing.
+    const q = query(collection(db, roomId), orderBy("sentMs", "asc"), limitToLast(40));
 
     unsubscribeChat = onSnapshot(q, (snap) => {
-        if (!state.myAccountCode || state.currentRoom !== roomId) return;
+        if (generation !== chatListenerGeneration || !state.myAccountCode || state.currentRoom !== roomId) return;
+        chatRetryAttempt = 0;
+        chatNeedsRefresh = false;
+        chatHasLoadedOnce = true;
+        clearMessageLoadState();
         let mediaCount = 0, starCount = 0;
         const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 140;
 
@@ -299,24 +365,20 @@ function listenToMessages(roomId) {
         snap.forEach(d => {
             const m = d.data();
             const id = d.id;
-            m.__pending = d.metadata.hasPendingWrites;
-            if (!isMyMessage(m) && !m.deliveredStatus && !m.isDeletedEveryone) {
-                updateDoc(doc(db, roomId, id), { deliveredStatus: true, deliveredMs: Date.now() }).catch(() => {});
-            }
             state.cachedMessages[id] = m;
-            if (m.deletedFor && m.deletedFor.includes(state.myUid)) return;
+            if (m.isDeletedEveryone || (m.deletedFor && m.deletedFor.includes(state.myUid))) return;
 
             const vTimer = m.vanishTimer || "off";
-            if (!m.isDeletedEveryone && vTimer !== "off" && vTimer !== "instant" && timerMs[vTimer]) {
+            if (vTimer !== "off" && vTimer !== "instant" && timerMs[vTimer]) {
                 const baseMs = m.seenMs || m.sentMs || Date.now();
                 if (Date.now() - baseMs > timerMs[vTimer]) {
                     updateDoc(doc(db, roomId, id), { isDeletedEveryone: true, deletedByAudit: `Timer (${vTimer})` }).catch(() => {});
                     return;
                 }
             }
-            const sortMs = (m.timestamp && typeof m.timestamp.toMillis === 'function')
+            const sortMs = Number(m.sentMs) || ((m.timestamp && typeof m.timestamp.toMillis === 'function')
                 ? m.timestamp.toMillis()
-                : (m.sentMs || Date.now());
+                : Date.now());
             docs.push({ id, m, sortMs });
         });
         docs.sort((a, b) => a.sortMs - b.sortMs);
@@ -328,8 +390,8 @@ function listenToMessages(roomId) {
 
         docs.forEach(({ id, m, sortMs }) => {
             visibleIds.add(id);
-            if (!m.isDeletedEveryone && (m.type === 'image' || m.type === 'video')) mediaCount++;
-            if (!m.isDeletedEveryone && m.starredBy && m.starredBy.includes(state.myUid)) starCount++;
+            if (m.type === 'image' || m.type === 'video') mediaCount++;
+            if (m.starredBy && m.starredBy.includes(state.myUid)) starCount++;
 
             const dLbl = getDateGroupLabel(new Date(sortMs));
             if (dLbl !== lastDatePillText) {
@@ -343,10 +405,7 @@ function listenToMessages(roomId) {
             const isMe = isMyMessage(m);
             const starIcon = (m.starredBy && m.starredBy.includes(state.myUid)) ? `<span class="material-icons" style="font-size:12px; color:#eab308;">star</span>` : '';
             const tick = isMe
-                ? (m.__pending ? `<span class="material-icons seen-tick" title="Sending">schedule</span>`
-                    : m.seenStatus ? `<span class="material-icons seen-tick read" style="color:#53bdeb;">done_all</span>`
-                    : m.deliveredStatus ? `<span class="material-icons seen-tick">done_all</span>`
-                    : `<span class="material-icons seen-tick">check</span>`)
+                ? (m.seenStatus ? `<span class="material-icons seen-tick read">done_all</span>` : `<span class="material-icons seen-tick">check</span>`)
                 : '';
             const metaHtml = `${starIcon} ${m.isEdited ? 'Edited' : ''} <span>${m.shortTime || ''}</span> ${tick}`;
             const reactTxt = (m.reactions && Object.keys(m.reactions).length > 0) ? Object.values(m.reactions).join(' ') : '';
@@ -365,13 +424,14 @@ function listenToMessages(roomId) {
 
                 const bub = document.createElement('div');
                 bub.className = 'msg-bubble';
+                if (!isMe) {
+                    const sEl = document.createElement('div');
+                    sEl.className = 'msg-sender'; sEl.innerText = m.name || '';
+                    bub.appendChild(sEl);
+                }
                 if (m.replyTo) {
                     const qEl = document.createElement('div');
-                    qEl.className = 'msg-quote';
-                    const orig = m.replyTo.id ? state.cachedMessages[m.replyTo.id] : Object.values(state.cachedMessages).find(x => x && x.isDeletedEveryone && (x.originalAuditText === m.replyTo.text || x.text === m.replyTo.text));
-                    qEl.innerHTML = (orig && orig.isDeletedEveryone)
-                        ? `<i>🚫 This message was deleted</i>`
-                        : `<b>${escapeHtml(m.replyTo.name)}</b><br>${escapeHtml(m.replyTo.text)}`;
+                    qEl.className = 'msg-quote'; qEl.innerHTML = `<b>${escapeHtml(m.replyTo.name)}</b><br>${escapeHtml(m.replyTo.text)}`;
                     bub.appendChild(qEl);
                 }
 
@@ -388,7 +448,6 @@ function listenToMessages(roomId) {
                     e.stopPropagation();
                     const fresh = state.cachedMessages[id] || m;
                     if (fresh.isViewOnce && (!fresh.viewedBy || !fresh.viewedBy.includes(state.myUid))) openViewOnceModal(id, fresh);
-                    else if (fresh.type === 'image' && e.target.closest('img.msg-media')) openPhotoViewer(fresh, id);
                     else openContextMenu(e, id, fresh);
                 });
 
@@ -425,96 +484,13 @@ function listenToMessages(roomId) {
             if (isInitialLoad || (addedNewNode && wasNearBottom)) box.scrollTop = box.scrollHeight;
         }
         isInitialLoad = false;
-    });
-}
-
-function openPhotoViewer(m, startId) {
-    document.getElementById('nova-photo-viewer')?.remove();
-    const wrap = document.createElement('div');
-    wrap.id = 'nova-photo-viewer';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.96);display:flex;flex-direction:column;';
-    wrap.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;color:#fff;">
-            <div style="flex:1;min-width:0;">
-                <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.name || 'Photo')}</div>
-                <div style="font-size:11px;color:#cbd5e1;">${escapeHtml(m.dateLabel || '')} ${escapeHtml(m.shortTime || '')}</div>
-            </div>
-            <a href="${m.mediaUrl}" download target="_blank" rel="noopener" style="color:#fff;text-decoration:none;font-size:22px;padding:6px;" title="Download">⬇</a>
-            <button type="button" id="npv-close" style="background:none;border:none;color:#fff;font-size:26px;padding:6px;cursor:pointer;">✕</button>
-        </div>
-        <div id="npv-stage" style="flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;">
-            <img id="npv-img" src="${m.mediaUrl}" alt="Photo" style="max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;user-select:none;-webkit-user-drag:none;">
-        </div>`;
-    document.body.appendChild(wrap);
-    const img = wrap.querySelector('#npv-img');
-    const gallery = Object.entries(state.cachedMessages || {})
-        .filter(([, x]) => x && x.type === 'image' && !x.isViewOnce && x.mediaUrl && !x.isDeletedEveryone)
-        .sort((a, b) => (a[1].sentMs || 0) - (b[1].sentMs || 0));
-    let gIdx = Math.max(0, gallery.findIndex(([gid]) => gid === startId));
-    const counter = document.createElement('div');
-    counter.style.cssText = 'text-align:center;color:#cbd5e1;font-size:12px;padding:8px;';
-    wrap.appendChild(counter);
-    function showPhoto(i) {
-        if (!gallery.length) return;
-        gIdx = (i + gallery.length) % gallery.length;
-        const gm = gallery[gIdx][1];
-        img.src = gm.mediaUrl;
-        counter.innerText = `${gIdx + 1} / ${gallery.length}`;
-        reset();
-    }
-    if (gallery.length > 1) {
-        counter.innerText = `${gIdx + 1} / ${gallery.length}`;
-        let swipeX = null;
-        wrap.addEventListener('touchstart', (e) => { if (e.touches.length === 1) swipeX = e.touches[0].clientX; }, { passive: true });
-        wrap.addEventListener('touchend', (e) => {
-            if (swipeX === null || scale > 1) return;
-            const dx = e.changedTouches[0].clientX - swipeX;
-            if (Math.abs(dx) > 60) showPhoto(gIdx + (dx < 0 ? 1 : -1));
-            swipeX = null;
-        }, { passive: true });
-        document.addEventListener('keydown', function arrows(e) {
-            if (!document.body.contains(wrap)) { document.removeEventListener('keydown', arrows); return; }
-            if (e.key === 'ArrowRight') showPhoto(gIdx + 1);
-            if (e.key === 'ArrowLeft') showPhoto(gIdx - 1);
-        });
-    }
-    const stage = wrap.querySelector('#npv-stage');
-    let scale = 1, tx = 0, ty = 0, startDist = 0, startScale = 1, lastTap = 0, panStart = null;
-    const apply = () => { img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`; };
-    const reset = () => { scale = 1; tx = 0; ty = 0; apply(); };
-    wrap.querySelector('#npv-close').addEventListener('click', () => wrap.remove());
-    stage.addEventListener('click', (e) => { if (e.target === stage && scale === 1) wrap.remove(); });
-    stage.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-            startDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            startScale = scale;
-        } else if (e.touches.length === 1) {
-            const now = Date.now();
-            if (now - lastTap < 300) { scale = scale > 1 ? 1 : 2.5; if (scale === 1) { tx = 0; ty = 0; } apply(); }
-            lastTap = now;
-            panStart = { x: e.touches[0].clientX - tx, y: e.touches[0].clientY - ty };
-        }
-    }, { passive: true });
-    stage.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && startDist > 0) {
-            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            scale = Math.min(5, Math.max(1, startScale * d / startDist));
-            if (scale === 1) { tx = 0; ty = 0; }
-            apply();
-        } else if (e.touches.length === 1 && scale > 1 && panStart) {
-            tx = e.touches[0].clientX - panStart.x;
-            ty = e.touches[0].clientY - panStart.y;
-            apply();
-        }
-    }, { passive: true });
-    stage.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        scale = Math.min(5, Math.max(1, scale + (e.deltaY < 0 ? 0.2 : -0.2)));
-        if (scale === 1) { tx = 0; ty = 0; }
-        apply();
-    }, { passive: false });
-    document.addEventListener('keydown', function esc(e) {
-        if (e.key === 'Escape') { wrap.remove(); document.removeEventListener('keydown', esc); }
+    }, () => {
+        if (generation !== chatListenerGeneration || state.currentRoom !== roomId) return;
+        unsubscribeChat = null;
+        chatListenerRoom = "";
+        chatNeedsRefresh = true;
+        if (state.domMap.size === 0) showMessageLoadState('error', roomId);
+        scheduleMessageRetry(roomId, generation);
     });
 }
 
@@ -698,11 +674,6 @@ bindClick('btn-auth-submit', async () => {
     if (authMode === 'signup') {
         if (snap.exists()) { if (errEl) errEl.innerText = `❌ ID "${code}" already exists! Use LOGIN.`; return; }
         if (!name) { if (errEl) errEl.innerText = '⚠️ Please enter your Display Name!'; return; }
-        detachAllSummaryListeners();
-        detachChatListener();
-        detachPresenceListener();
-        if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
-        markingSeen.clear();
         wipeLocalSessionData();
         state.myAccountCode = code; state.myUid = 'uid_' + code; state.myName = name;
         state.myDp = ""; state.myLockPin = ""; state.appLockEnabled = false; state.appLockPin = ""; state.savedRooms = [];
@@ -713,28 +684,27 @@ bindClick('btn-auth-submit', async () => {
         });
     } else {
         if (!snap.exists()) { if (errEl) errEl.innerText = `❌ No account found for ID "${code}"!`; return; }
-        const data = snap.data();
-        let passwordOk = false;
-        if (data.passwordHash) {
-            passwordOk = (data.passwordHash === hashedPass);
-        } else if (data.password) {
-            if (data.password === pass) {
-                passwordOk = true;
-                await updateDoc(accRef, { passwordHash: hashedPass, password: deleteField() }).catch(() => {});
-            }
-        } else {
+        const data = snap.data() || {};
+        const hasStoredCredential = !!(data.passwordHash || data.password || data.plainPassword);
+        if (!hasStoredCredential) {
             if (errEl) errEl.innerText = '❌ Account password missing. Please ask admin to reset.';
             return;
         }
+        let passwordOk = false;
+        if (data.passwordHash && data.passwordHash === hashedPass) {
+            passwordOk = true;
+        } else if (data.plainPassword && String(data.plainPassword).trim() === pass) {
+            // Admin reset path: exact match only, then repair the hash.
+            passwordOk = true;
+            await updateDoc(accRef, { passwordHash: hashedPass }).catch(() => {});
+        } else if (data.password && data.password === pass) {
+            // Legacy path: exact match only, then migrate to a hash.
+            passwordOk = true;
+            await updateDoc(accRef, { passwordHash: hashedPass, password: deleteField() }).catch(() => {});
+        }
         if (!passwordOk) { if (errEl) errEl.innerText = `❌ Wrong Password for ID "${code}"!`; return; }
 
-        detachAllSummaryListeners();
-        detachChatListener();
-        detachPresenceListener();
-        if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
-        markingSeen.clear();
         wipeLocalSessionData();
-        state.currentRoom = "";
         state.myAccountCode = code; state.myUid = 'uid_' + code;
         state.myName = data.name || ("User_" + code);
         state.myDp = data.dp || ""; state.myLockPin = data.lockPin || "";
@@ -758,19 +728,34 @@ bindClick('btn-auth-submit', async () => {
 bindClick('btn-logout-now', async () => {
     if (!confirm(`Logout from ID "${state.myAccountCode}" (${state.myName})?`)) return;
     const oldCode = state.myAccountCode;
-    updatePresence("offline", true);
-    stopAllLiveSessions();
-    cleanupCall(false);
-    detachAllSummaryListeners();
-    detachChatListener();
-    detachPresenceListener();
-    if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
-    markingSeen.clear();
-    await Promise.race([clearStealthFCMOnLogout(oldCode), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
-    wipeLocalSessionData();
-    state.myAccountCode = "";
-    state.myUid = "";
-    window.location.reload();
+    try {
+        updatePresence("offline", true);
+        stopAllLiveSessions();
+        cleanupCall(false);
+        detachAllSummaryListeners();
+        detachChatListener();
+        detachPresenceListener();
+        if (unsubscribeAccountSync) { unsubscribeAccountSync(); unsubscribeAccountSync = null; }
+        // Notification cleanup must never hold logout hostage.
+        await Promise.race([
+            Promise.resolve().then(() => clearStealthFCMOnLogout(oldCode)).catch(() => {}),
+            new Promise(resolve => setTimeout(resolve, 2000))
+        ]);
+    } catch (e) {
+        // Logout still finishes below.
+    } finally {
+        wipeLocalSessionData();
+        state.myAccountCode = "";
+        state.myUid = "";
+        state.myName = "";
+        state.currentRoom = "";
+        state.isRoomActivelyOpen = false;
+        state.appLockEnabled = false;
+        state.appLockPin = "";
+        state.isAppUnlocked = true;
+        closeLayer(appLockScreen);
+        window.location.replace('chat.html');
+    }
 });
 
 // App Lock Listeners
@@ -952,7 +937,7 @@ document.querySelectorAll('.react-emo').forEach(el => {
 });
 bindClick('cm-reply', (e) => {
     e.stopPropagation(); closeLayer(overlay);
-    state.replyTarget = { id: selectedMsg.id, name: selectedMsg.name, text: selectedMsg.decrypted };
+    state.replyTarget = { name: selectedMsg.name, text: selectedMsg.decrypted };
     $('reply-title').innerText = `Replying to ${selectedMsg.name}`;
     $('reply-text').innerText = selectedMsg.decrypted;
     $('reply-bar').style.display = 'flex';
@@ -995,30 +980,19 @@ bindClick('cm-del', (e) => {
     $('modal-title').innerText = "Delete Message";
     $('modal-body').innerHTML = `<button id="del-one-me" type="button" class="loc-action-btn" style="background:rgba(255,255,255,0.1); color:#fff; margin-bottom:10px;">🗑️ Delete for Me</button><button id="del-one-all" type="button" class="loc-action-btn" style="background:#dc2626; color:#fff;">🔥 Delete for Everyone</button>`;
     openLayer(genericModal);
-    const delMeBtn = $('del-one-me');
-    if (delMeBtn) delMeBtn.onclick = async () => {
+    bindClick('del-one-me', async () => {
         closeLayer(genericModal);
         let d = [...(target.deletedFor || [])];
         if (!d.includes(state.myUid)) d.push(state.myUid);
-        try {
-            await updateDoc(doc(db, state.currentRoom, target.id), { deletedFor: d });
-            showQuickToast('🗑️ Deleted for you');
-        } catch (err) { showQuickToast('⚠️ Delete failed, try again'); }
-    };
-    const delAllBtn = $('del-one-all');
-    if (delAllBtn) delAllBtn.onclick = async () => {
+        await updateDoc(doc(db, state.currentRoom, target.id), { deletedFor: d });
+    });
+    bindClick('del-one-all', async () => {
         closeLayer(genericModal);
-        try {
-            if (target.type === 'live_location' && target.isLiveActive && isMyMessage(target)) {
-                await stopLiveLocation(state.currentRoom, target.id);
-            }
-            await updateDoc(doc(db, state.currentRoom, target.id), {
-                isDeletedEveryone: true, deletedByAudit: state.myName,
-                text: '', mediaUrl: '', originalAuditText: target.originalAuditText || ''
-            });
-            showQuickToast('🚫 Deleted for everyone');
-        } catch (err) { showQuickToast('⚠️ Delete failed, try again'); }
-    };
+        if (target.type === 'live_location' && target.isLiveActive && isMyMessage(target)) {
+            await stopLiveLocation(state.currentRoom, target.id);
+        }
+        await updateDoc(doc(db, state.currentRoom, target.id), { isDeletedEveryone: true, deletedByAudit: state.myName });
+    });
 });
 
 // Contact Info Drawer Listeners
@@ -1060,7 +1034,7 @@ bindClick('di-enc', () => {
     if (k === null) return;
     localStorage.setItem(`nova_enc_${state.currentRoom}`, k.trim());
     updateActiveHeaderBadges(getRoomMeta(state.currentRoom));
-    listenToMessages(state.currentRoom);
+    listenToMessages(state.currentRoom, true);
 });
 bindClick('di-vib', () => {
     state.vibrationEnabled = !state.vibrationEnabled;
@@ -1069,6 +1043,7 @@ bindClick('di-vib', () => {
     if (state.vibrationEnabled) playAlertBeep();
 });
 
+// GLOBAL NOTIFICATION TOGGLE (Syncs to LocalStorage + Firestore Cloud)
 bindClick('di-notif', async () => {
     state.stealthNotifEnabled = !state.stealthNotifEnabled;
     localStorage.setItem('nova_stealth_notif', String(state.stealthNotifEnabled));
@@ -1163,13 +1138,19 @@ window.addEventListener('message', (e) => {
 });
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+        chatNeedsRefresh = true;
         updatePresence("offline", true);
         lockAppIfEnabled();
-    } else if (isChatActivelyVisible()) {
-        updatePresence("online", true);
-        markVisibleMessagesSeen();
+    } else {
+        refreshMessagesAfterResume();
+        if (isChatActivelyVisible()) {
+            updatePresence("online", true);
+            markVisibleMessagesSeen();
+        }
     }
 });
+window.addEventListener('pageshow', refreshMessagesAfterResume);
+window.addEventListener('online', refreshMessagesAfterResume);
 window.addEventListener('blur', () => {
     if (state.currentRoom) updatePresence("offline", true);
 });

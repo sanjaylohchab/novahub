@@ -12,23 +12,23 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-// App band hone ya screen lock hone par fake game notification dikhayega
+// Shows a decoy game notification when the app is closed or the screen is locked.
 messaging.onBackgroundMessage((payload) => {
   const title = (payload.data && payload.data.title) || "🎮 NovaHub Arcade";
-  const body = (payload.data && payload.data.body) || "New high score challenge! Game khelo **";
+  const body = (payload.data && payload.data.body) || "New high score challenge! Play now";
   self.registration.showNotification(title, {
     body,
-    icon: "https://cdn-icons-png.flaticon.com/512/808/808439.png",
-    badge: "https://cdn-icons-png.flaticon.com/512/808/808439.png",
+    icon: "icons/icon-192.png",
+    badge: "icons/icon-192.png",
     vibrate: [180, 80, 180],
     tag: "novahub-stealth-" + Date.now(),
-    data: { url: "/index.html" }
+    data: { url: "./index.html" }
   });
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/index.html";
+  const targetUrl = (event.notification.data && event.notification.data.url) || "./index.html";
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {

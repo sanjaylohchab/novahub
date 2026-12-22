@@ -11,6 +11,9 @@ import {
 import { detachCallListener } from "./chat-calls.js";
 import { stopLiveLocation, detachPresenceListener, loadStories } from "./chat-features.js";
 
+// ============================================================================
+// 1. INJECT WHATSAPP CHAT-LIST STYLES & 3-DOTS ACTION SHEET (NO HTML EDIT NEEDED)
+// ============================================================================
 export function injectWhatsAppListUI() {
     if (!document.getElementById('nova-wa-list-styles')) {
         const st = document.createElement('style');
@@ -77,23 +80,23 @@ export function injectWhatsAppListUI() {
                 <div class="ras-list">
                     <button type="button" class="ras-btn" id="ras-mute-btn">
                         <span class="material-icons" id="ras-mute-ico">notifications_off</span>
-                        <div><span id="ras-mute-txt">Mute Notifications</span><span class="ras-btn-desc" id="ras-mute-desc">Mute notifications and sound for this chat</span></div>
+                        <div><span id="ras-mute-txt">Mute Notifications</span><span class="ras-btn-desc" id="ras-mute-desc">Turn off notifications and sound for this chat</span></div>
                     </button>
                     <button type="button" class="ras-btn" id="ras-archive-btn">
                         <span class="material-icons" id="ras-archive-ico">archive</span>
-                        <div><span id="ras-archive-txt">Archive Chat</span><span class="ras-btn-desc" id="ras-archive-desc">Move this chat to the Archived folder</span></div>
+                        <div><span id="ras-archive-txt">Archive Chat</span><span class="ras-btn-desc" id="ras-archive-desc">Move from the main chat list to Archived</span></div>
                     </button>
                     <button type="button" class="ras-btn warn" id="ras-lock-btn">
                         <span class="material-icons" id="ras-lock-ico">lock</span>
-                        <div><span id="ras-lock-txt">Lock & Hide Chat</span><span class="ras-btn-desc" id="ras-lock-desc">Hide with your Secret PIN</span></div>
+                        <div><span id="ras-lock-txt">Lock & Hide Chat</span><span class="ras-btn-desc" id="ras-lock-desc">Hide with a secret PIN</span></div>
                     </button>
                     <button type="button" class="ras-btn warn" id="ras-clear-btn">
                         <span class="material-icons">cleaning_services</span>
-                        <div><span>Clear Chat</span><span class="ras-btn-desc">Delete messages only, keep chat in list</span></div>
+                        <div><span>Clear Chat</span><span class="ras-btn-desc">Sirf messages delete honge, chat yahan rahegi</span></div>
                     </button>
                     <button type="button" class="ras-btn danger" id="ras-delete-btn">
                         <span class="material-icons">delete_forever</span>
-                        <div><span>Delete Chat</span><span class="ras-btn-desc">Remove messages and chat from this list</span></div>
+                        <div><span>Delete Chat</span><span class="ras-btn-desc">Messages + chat dono yahan se gayab ho jayenge</span></div>
                     </button>
                 </div>
             </div>
@@ -102,6 +105,9 @@ export function injectWhatsAppListUI() {
     }
 }
 
+// ============================================================================
+// 2. LIVE CHAT SUMMARIES (UNREAD COUNT + LAST MESSAGE + EXACT TIME)
+// ============================================================================
 function getMessagePreviewText(roomId, m) {
     if (!m) return '';
     if (m.type === 'image') return m.isViewOnce ? '➀ Photo' : '📷 Photo';
@@ -182,6 +188,9 @@ export function syncRoomSummaryListeners() {
     });
 }
 
+// ============================================================================
+// 3. ACTIVE STORIES STRIP & WHATSAPP-STYLE SIDEBAR LIST
+// ============================================================================
 export function renderActiveStrip() {
     const strip = $('messenger-active-strip');
     if (!strip) return;
@@ -219,18 +228,17 @@ function openRoomActionSheet(roomId) {
     $('ras-room-name').innerText = r.name || 'Private Chat';
     $('ras-room-sub').innerText = `ID: ${r.peerCode || 'Private'}${r.muted ? ' • Muted' : ''}${r.archived ? ' • Archived' : ''}${r.locked ? ' • Locked' : ''}`;
 
-    if ($('ras-fav-txt')) $('ras-fav-txt').innerText = r.favourite ? 'Remove from Favourites' : 'Add to Favourites';
     $('ras-mute-ico').innerText = r.muted ? 'notifications_active' : 'notifications_off';
     $('ras-mute-txt').innerText = r.muted ? 'Unmute Notifications' : 'Mute Notifications';
-    $('ras-mute-desc').innerText = r.muted ? 'Turn notifications and sound back on' : 'Mute notifications and sound for this chat';
+    $('ras-mute-desc').innerText = r.muted ? 'Turn notifications and sound back on' : 'Turn off notifications and sound for this chat';
 
     $('ras-archive-ico').innerText = r.archived ? 'unarchive' : 'archive';
     $('ras-archive-txt').innerText = r.archived ? 'Unarchive Chat' : 'Archive Chat';
-    $('ras-archive-desc').innerText = r.archived ? 'Move back to the main chat list' : 'Move this chat to the Archived folder';
+    $('ras-archive-desc').innerText = r.archived ? 'Move back to the main chat list' : 'Move from the main list to Archived';
 
     $('ras-lock-ico').innerText = r.locked ? 'lock_open' : 'lock';
     $('ras-lock-txt').innerText = r.locked ? 'Unlock & Unhide Chat' : 'Lock & Hide Chat';
-    $('ras-lock-desc').innerText = r.locked ? 'Show chat in the normal list again' : 'Hide with your Secret PIN';
+    $('ras-lock-desc').innerText = r.locked ? 'Show this chat in the normal list again' : 'Hide with a secret PIN';
 
     openLayer($('room-action-sheet'));
 }
@@ -277,27 +285,6 @@ export function renderSidebarList() {
         }
     }
 
-    try {
-        const removedRooms = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]')
-            .filter(r => !state.savedRooms.find(x => x.id === r.id));
-        removedRooms.forEach(r => {
-            const bar = document.createElement('div');
-            bar.className = 'wa-archived-row';
-            bar.innerHTML = `<div class="wa-archived-left"><span class="material-icons" style="color:#f59e0b;font-size:20px;">restore</span><span>Restore chat with ${escapeHtml(r.name)}</span></div><span style="font-size:11px;color:var(--text-sub);">Restore</span>`;
-            bar.addEventListener('click', async () => {
-                state.savedRooms.push(r);
-                const left = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]').filter(x => x.id !== r.id);
-                localStorage.setItem('nova_removed_rooms', JSON.stringify(left));
-                await syncAccountToCloud();
-                syncRoomSummaryListeners();
-                renderActiveStrip();
-                renderSidebarList();
-                showQuickToast(`✅ Restored chat with ${r.name}`);
-            });
-            area.appendChild(bar);
-        });
-    } catch (e) {}
-
     const visibleRooms = state.savedRooms.filter(r => {
         if (unlockedBySearch) return !!r.locked;
         if (r.locked) return false;
@@ -307,7 +294,7 @@ export function renderSidebarList() {
         return state.showingArchivedView ? !!r.archived : !r.archived;
     });
 
-    visibleRooms.sort((a, b) => ((b.favourite?1:0)-(a.favourite?1:0)) || ((state.roomSummaries[b.id]?.lastMs || 0) - (state.roomSummaries[a.id]?.lastMs || 0)));
+    visibleRooms.sort((a, b) => (state.roomSummaries[b.id]?.lastMs || 0) - (state.roomSummaries[a.id]?.lastMs || 0));
 
     if (visibleRooms.length === 0) {
         const emptyText = state.showingArchivedView
@@ -344,7 +331,7 @@ export function renderSidebarList() {
             <div class="avatar" style="${r.dp ? `background-image:url(${r.dp})` : ''}">${r.dp ? '' : escapeHtml(init)}<div class="online-dot"></div></div>
             <div class="chat-item-info">
                 <div class="chat-item-top">
-                    <span class="chat-item-name">${escapeHtml(r.name)} ${r.favourite ? '<span style="color:#ec4899;font-size:12px;">♥</span>' : ''} ${tBadge} ${lockBadge}</span>
+                    <span class="chat-item-name">${escapeHtml(r.name)} ${tBadge} ${lockBadge}</span>
                     <span class="wa-chat-time ${hasUnread ? 'unread' : ''}">${escapeHtml(sum.lastTime || '')}</span>
                 </div>
                 <div class="wa-bottom-row">
@@ -363,52 +350,17 @@ export function renderSidebarList() {
             openRoomActionSheet(r.id);
         });
 
-        let swipedOpen = false;
         div.addEventListener('click', () => {
-            if (swipedOpen) { swipedOpen = false; div.style.transform = ''; setTimeout(() => { actions.style.visibility = 'hidden'; }, 200); return; }
             if (r.locked && $('pin-search-input')) $('pin-search-input').value = '';
             hooks.selectRoom?.(r.id, true);
         });
-        const swipeWrap = document.createElement('div');
-        swipeWrap.style.cssText = 'position:relative;overflow:hidden;border-radius:18px;';
-        const actions = document.createElement('div');
-        actions.style.cssText = 'position:absolute;right:0;top:0;bottom:0;display:flex;visibility:hidden;border-radius:18px;overflow:hidden;';
-        actions.innerHTML = `
-            <button type="button" class="sw-more" style="width:76px;border:none;background:#64748b;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">•••<br>More</button>
-            <button type="button" class="sw-archive" style="width:84px;border:none;background:#16a34a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">🗄️<br>${r.archived ? 'Unarchive' : 'Archive'}</button>`;
-        div.style.cssText += ';position:relative;z-index:1;transition:transform .18s ease;background:var(--bg-main,#0b141a);touch-action:pan-y;';
-        swipeWrap.appendChild(actions);
-        swipeWrap.appendChild(div);
-        let touchX = null;
-        div.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
-        div.addEventListener('touchmove', (e) => {
-            if (touchX === null) return;
-            const dx = e.touches[0].clientX - touchX;
-            if (dx < -8) { actions.style.visibility = 'visible'; div.style.transform = `translateX(${Math.max(dx, -160)}px)`; }
-        }, { passive: true });
-        div.addEventListener('touchend', (e) => {
-            if (touchX === null) return;
-            const dx = e.changedTouches[0].clientX - touchX;
-            touchX = null;
-            if (dx < -55) { swipedOpen = true; div.style.transform = 'translateX(-160px)'; }
-            else { swipedOpen = false; div.style.transform = ''; setTimeout(() => { if (!swipedOpen) actions.style.visibility = 'hidden'; }, 200); }
-        }, { passive: true });
-        actions.querySelector('.sw-more').addEventListener('click', (e) => {
-            e.stopPropagation(); swipedOpen = false; div.style.transform = '';
-            openRoomActionSheet(r.id);
-        });
-        actions.querySelector('.sw-archive').addEventListener('click', async (e) => {
-            e.stopPropagation();
-            r.archived = !r.archived;
-            await syncAccountToCloud();
-            renderActiveStrip();
-            renderSidebarList();
-            showQuickToast(r.archived ? `📦 ${r.name} archived` : `📤 ${r.name} unarchived`);
-        });
-        area.appendChild(swipeWrap);
+        area.appendChild(div);
     });
 }
 
+// ============================================================================
+// 4. CLEAR CHAT & DELETE ENTIRE CHAT OPERATIONS
+// ============================================================================
 export async function runClearAllChat(forEveryone, targetRoomId = state.currentRoom, silent = false) {
     const rId = targetRoomId || state.currentRoom;
     if (!rId) return;
@@ -457,14 +409,6 @@ export async function runDeleteEntireChat(roomId, forEveryone) {
     closeLayer($('generic-modal'));
     showQuickToast("🗑️ Deleting chat...");
 
-    const removedRoom = state.savedRooms.find(r => r.id === roomId);
-    if (removedRoom) {
-        try {
-            const removed = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]');
-            if (!removed.find(r => r.id === roomId)) removed.push(removedRoom);
-            localStorage.setItem('nova_removed_rooms', JSON.stringify(removed));
-        } catch (e) {}
-    }
     await runClearAllChat(forEveryone, roomId, true);
 
     state.recentlyDeletedRooms.add(roomId);
@@ -493,36 +437,14 @@ export async function runDeleteEntireChat(roomId, forEveryone) {
     await syncAccountToCloud();
     renderActiveStrip();
     renderSidebarList();
-    showQuickToast("🗑️ Chat removed. Enter their ID in + Add ID to restore anytime.");
+    showQuickToast("🗑️ Chat & messages delete ho gaye!");
 }
 
+// ============================================================================
+// 5. BIND SIDEBAR, TABS, SEARCH, ADD-ID & 3-DOTS ACTION SHEET CONTROLS
+// ============================================================================
 export function initSidebarControls() {
     injectWhatsAppListUI();
-    setTimeout(async () => {
-        if (!state.myAccountCode) return;
-        try {
-            const snap = await getDocs(collection(db, "novahub_all_rooms"));
-            const removed = JSON.parse(localStorage.getItem('nova_removed_rooms') || '[]');
-            let changed = false;
-            snap.forEach(d => {
-                const id = d.id;
-                if (!id.startsWith('dm_')) return;
-                const parts = id.slice(3).split('_');
-                if (!parts.includes(state.myAccountCode)) return;
-                if (state.savedRooms.find(r => r.id === id)) return;
-                if (removed.find(r => r.id === id)) return;
-                const peer = parts.find(x => x !== state.myAccountCode) || '';
-                removed.push({ id, name: 'User ' + peer, peerCode: peer, dp: '', locked: false, muted: false, archived: false, timer: 'off' });
-                changed = true;
-            });
-            if (changed) {
-                localStorage.setItem('nova_removed_rooms', JSON.stringify(removed));
-                renderSidebarList();
-                showQuickToast('♻️ Old chat found — restore it from the top of your list');
-            }
-        } catch (e) {}
-    }, 2500);
-
     const roomActionSheet = $('room-action-sheet');
     const clearModal = $('clear-chat-modal');
     const genericModal = $('generic-modal');
@@ -532,25 +454,6 @@ export function initSidebarControls() {
         if (e.target === roomActionSheet) closeLayer(roomActionSheet);
     });
 
-    if (!$('ras-fav-btn')) {
-        const favBtn = document.createElement('button');
-        favBtn.type = 'button';
-        favBtn.id = 'ras-fav-btn';
-        favBtn.className = $('ras-mute-btn') ? $('ras-mute-btn').className : '';
-        favBtn.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;background:none;border:none;color:inherit;font-size:14.5px;font-weight:600;cursor:pointer;text-align:left;';
-        favBtn.innerHTML = '<span class="material-icons" style="color:#ec4899;">favorite</span><span id="ras-fav-txt">Add to Favourites</span>';
-        const muteBtn = $('ras-mute-btn');
-        if (muteBtn && muteBtn.parentElement) muteBtn.parentElement.insertBefore(favBtn, muteBtn.nextSibling);
-        favBtn.addEventListener('click', async () => {
-            const r = state.savedRooms.find(x => x.id === state.actionTargetRoomId);
-            closeLayer(roomActionSheet);
-            if (!r) return;
-            r.favourite = !r.favourite;
-            await syncAccountToCloud();
-            renderSidebarList();
-            showQuickToast(r.favourite ? `♥ ${r.name} added to Favourites` : `${r.name} removed from Favourites`);
-        });
-    }
     bindClick('ras-mute-btn', async () => {
         const r = state.savedRooms.find(x => x.id === state.actionTargetRoomId);
         closeLayer(roomActionSheet);
@@ -580,9 +483,9 @@ export function initSidebarControls() {
         if (!r.locked) {
             state.myLockPin = localStorage.getItem('nova_lock_pin') || "";
             if (!state.myLockPin) {
-                const newPin = prompt("🔐 Set a Secret Search PIN to Lock & Hide chats (at least 4 digits):");
+                const newPin = prompt("🔐 Set your secret search PIN for Lock & Hide (at least 4 digits):");
                 if (!newPin || newPin.trim().length < 4) {
-                    if (newPin !== null) showQuickToast("⚠️ Enter at least a 4-digit PIN");
+                    if (newPin !== null) showQuickToast("⚠️ Enter a PIN of at least 4 digits");
                     return;
                 }
                 state.myLockPin = newPin.trim();
@@ -593,7 +496,7 @@ export function initSidebarControls() {
             }
             r.locked = true;
             if (state.currentRoom === r.id && state.isRoomActivelyOpen) hooks.goBackToList?.();
-            showQuickToast(`🔒 ${r.name} locked & hidden! Enter your PIN in search.`);
+            showQuickToast(`🔒 ${r.name} locked & hidden! Enter the PIN in the search bar.`);
         } else {
             r.locked = false;
             showQuickToast(`🔓 ${r.name} unlocked!`);
@@ -634,11 +537,13 @@ export function initSidebarControls() {
         bindClick('del-chat-all', () => runDeleteEntireChat(targetId, true));
     });
 
+    // Clear Chat Modal Buttons
     bindClick('btn-close-clear-modal', () => closeLayer(clearModal));
     if (clearModal) clearModal.addEventListener('click', e => { if (e.target === clearModal) closeLayer(clearModal); });
     bindClick('btn-clear-me', () => runClearAllChat(false, state.clearTargetRoomId || state.currentRoom));
     bindClick('btn-clear-all', () => runClearAllChat(true, state.clearTargetRoomId || state.currentRoom));
 
+    // Tabs (Messages / Stories)
     bindClick('tab-chats', () => {
         $('tab-chats')?.classList.add('active');
         $('tab-status')?.classList.remove('active');
@@ -655,6 +560,7 @@ export function initSidebarControls() {
         loadStories();
     });
 
+    // Search & + Add Friend ID
     bindClick('btn-add-room', async () => {
         let friendCode = ($('pin-search-input')?.value || '').trim();
         if (!friendCode) friendCode = prompt("👤 Enter Friend's Unique ID Number / Code:");
